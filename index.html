@@ -268,15 +268,20 @@
       let yearPrincipal = 0;
       let yearBankPrincipal = 0;
       let yearOneTime = oneTimeApplied;
+      let yearHadActivity = false;
       let firstStandardCrossoverMonth = null;
       let payoffMonth = bal <= 0 ? 0 : null;
 
       for (let m = 1; m <= totalMonths; m++) {
         if (m === fixMonths + 1) {
           r = state.rate2 / 100 / 12;
-          const remMonths = totalMonths - fixMonths;
-          refixBasePmt = calcAnnuity(bal, state.rate2, remMonths);
-          basePmt = refixBasePmt;
+          if (state.rate2 !== state.rate1) {
+            const remMonths = totalMonths - fixMonths;
+            refixBasePmt = calcAnnuity(bal, state.rate2, remMonths);
+            basePmt = refixBasePmt;
+          } else {
+            refixBasePmt = basePmt;
+          }
         }
 
         const isBonusMonth = withBonus && (m % state.bonusFreq === 0);
@@ -289,15 +294,17 @@
         const pay = bal > 0 ? Math.min(totalDue, pmt) : 0;
         bal = Math.max(0, totalDue - pay);
 
+        if (prevBal > 0.005) yearHadActivity = true;
+
         const principalPaid = Math.max(0, prevBal - bal);
-        const bankPay = bal > 0 ? Math.min(totalDue, basePmt) : pay;
+        const bankPay = prevBal > 0 ? Math.min(totalDue, basePmt) : 0;
         const bankPrincipal = Math.max(0, Math.min(prevBal, bankPay - intr));
 
         if (payoffMonth === null && bal <= 0.005) {
           payoffMonth = m;
         }
 
-        if (firstStandardCrossoverMonth === null && prevBal > 0 && bankPrincipal > intr) {
+        if (firstStandardCrossoverMonth === null && prevBal > 0.005 && bankPrincipal > intr) {
           firstStandardCrossoverMonth = m;
         }
 
@@ -317,23 +324,26 @@
             oneTimePaid: Math.round(yearOneTime * 100) / 100,
             interestPaid: Math.round(yearInterest * 100) / 100,
             cumInterest: Math.round(cumInterest * 100) / 100,
-            balance: Math.round(bal * 100) / 100
+            balance: Math.round(bal * 100) / 100,
+            active: yearHadActivity
           });
           yearInterest = 0;
           yearPrincipal = 0;
           yearBankPrincipal = 0;
           yearOneTime = 0;
+          yearHadActivity = false;
         }
       }
 
-      const crossoverYearRow = yearly.find(row => row.bankPrincipalPaid > row.interestPaid && row.balance > 0)
-        || yearly.find(row => row.bankPrincipalPaid > row.interestPaid && (row.bankPrincipalPaid + row.interestPaid) > 0);
+      const activeRows = yearly.filter(row => row.active);
+      const crossoverYearRow = activeRows.find(row => row.bankPrincipalPaid > row.interestPaid);
 
       return {
         bal,
         interest,
         series,
         yearly,
+        activeRows,
         basePmtInitial,
         refixBasePmt,
         oneTimeApplied,
@@ -641,14 +651,15 @@
 
       const splitSim = state.splitMode === "bonus" ? bonus : base;
       const modeLabel = state.splitMode === "bonus" ? "S bonusmi (v pozadí)" : "Bez bonusu";
+      const rowsForChart = splitSim.activeRows.length ? splitSim.activeRows : splitSim.yearly;
 
       crossoverBadgeEl.textContent = splitSim.crossoverYear
         ? `Bod zlomu: ${splitSim.crossoverYear}. rok`
         : "Bod zlomu: —";
       crossoverDescEl.textContent = formatCrossoverText(splitSim, modeLabel);
 
-      const principalPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.bankPrincipalPaid }));
-      const interestPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.interestPaid }));
+      const principalPoints = rowsForChart.map(r => ({ year: r.year, val: r.bankPrincipalPaid }));
+      const interestPoints = rowsForChart.map(r => ({ year: r.year, val: r.interestPaid }));
       const maxSplit = Math.max(
         ...principalPoints.map(p => p.val),
         ...interestPoints.map(p => p.val),
