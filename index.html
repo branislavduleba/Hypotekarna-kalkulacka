@@ -5,7 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hypotekárna kalkulačka (87 500 €)</title>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --good: #22c55e; --warn: #f59e0b; }
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --pmt-bg: rgba(14, 165, 233, 0.16);
+      --pmt-border: rgba(56, 189, 248, 0.65);
+      --pmt-text: #7dd3fc;
+    }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
     .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
@@ -21,6 +32,31 @@
     .ctrl label { display: flex; justify-content: space-between; font-size: .88rem; color: var(--muted); margin-bottom: 4px; }
     .ctrl strong { color: var(--text); }
     input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .pmt-banner {
+      background: linear-gradient(135deg, var(--pmt-bg), rgba(56, 189, 248, 0.06));
+      border: 1.5px solid var(--pmt-border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .pmt-lbl { font-size: .82rem; text-transform: uppercase; letter-spacing: .05em; color: var(--pmt-text); font-weight: 700; }
+    .pmt-val { font-size: 2rem; font-weight: 800; color: #e0f2fe; line-height: 1.1; margin-top: 4px; }
+    .pmt-meta { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pmt-chip {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: .85rem;
+      color: var(--text);
+    }
+    .pmt-chip span { color: var(--muted); display: block; font-size: .74rem; }
+
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
     .kpi { background: rgba(15,23,42,.55); padding: 12px; border-radius: 10px; }
     .kpi .lbl { font-size: .78rem; color: var(--muted); }
@@ -37,12 +73,23 @@
     <div class="card hdr">
       <div>
         <h1>Simulácia splácania hypotéky + refixácia</h1>
-        <p class="sub" id="pmtInfo">Offline zdieľateľný súbor — anuitnú splátku počíta automaticky z úveru, úroku a doby.</p>
+        <p class="sub">Offline zdieľateľný súbor — anuitnú splátku počíta automaticky z úveru, úroku a doby.</p>
       </div>
       <div class="actions">
         <button class="btn secondary" id="shareSummary" type="button">Zdieľať</button>
         <button class="btn secondary" id="copySummary" type="button">Kopírovať zhrnutie</button>
         <button class="btn" id="exportCsv" type="button">Stiahnuť ročný prehľad (CSV)</button>
+      </div>
+    </div>
+
+    <div class="pmt-banner" aria-live="polite">
+      <div>
+        <div class="pmt-lbl">Mesačná splátka (anuita)</div>
+        <div class="pmt-val" id="pmtMain">—</div>
+      </div>
+      <div class="pmt-meta">
+        <div class="pmt-chip"><span>Po refixácii</span><strong id="pmtRefix">—</strong></div>
+        <div class="pmt-chip"><span>S mesačným bonusom</span><strong id="pmtWithBonus">—</strong></div>
       </div>
     </div>
 
@@ -73,7 +120,9 @@
     const state = Object.fromEntries(cfg.map(c => [c.key, c.val]));
 
     const controlsEl = document.getElementById("controls");
-    const pmtInfoEl = document.getElementById("pmtInfo");
+    const pmtMainEl = document.getElementById("pmtMain");
+    const pmtRefixEl = document.getElementById("pmtRefix");
+    const pmtWithBonusEl = document.getElementById("pmtWithBonus");
     const kpisEl = document.getElementById("kpis");
     const canvas = document.getElementById("chart");
     const ctx = canvas.getContext("2d");
@@ -159,8 +208,9 @@
     function buildSummaryText(base, bonus) {
       const saved = Math.max(0, base.interest - bonus.interest);
       return [
-        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${Math.round(base.basePmtInitial)} €)`,
-        `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${Math.round(base.refixBasePmt)} €`,
+        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
+        `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}`,
+        `S mesačným bonusom: ${fmt(base.basePmtInitial + state.bonus)}`,
         `Bonusy: ${state.bonus} € / mes., jednorazovo ${state.oneTime} €`,
         `Preplatenie bez bonusu: ${fmt(base.interest)}`,
         `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
@@ -257,10 +307,11 @@
       lastSim = { base, bonus };
       const saved = Math.max(0, base.interest - bonus.interest);
 
-      const refixNote = state.fixYears < state.years
-        ? ` · po refixácii: ${fmt(base.refixBasePmt)}`
-        : "";
-      pmtInfoEl.textContent = `Vypočítaná anuita: ${fmt(base.basePmtInitial)}${refixNote}`;
+      pmtMainEl.textContent = fmt(base.basePmtInitial);
+      pmtRefixEl.textContent = state.fixYears < state.years
+        ? `${fmt(base.refixBasePmt)} (${state.rate2} %)`
+        : "Bez refixácie";
+      pmtWithBonusEl.textContent = fmt(base.basePmtInitial + state.bonus);
 
       kpisEl.innerHTML = `
         <div class="kpi"><div class="lbl">Preplatenie bez bonusu</div><div class="val warn">${fmt(base.interest)}</div></div>
