@@ -37,7 +37,7 @@
     <div class="card hdr">
       <div>
         <h1>Simulácia splácania hypotéky + refixácia</h1>
-        <p class="sub">Offline zdieľateľný súbor — porovnáva zostatok istiny, úroky a exportuje ročný prehľad do CSV.</p>
+        <p class="sub" id="pmtInfo">Offline zdieľateľný súbor — anuitnú splátku počíta automaticky z úveru, úroku a doby.</p>
       </div>
       <div class="actions">
         <button class="btn secondary" id="shareSummary" type="button">Zdieľať</button>
@@ -62,20 +62,28 @@
   <script>
     const cfg = [
       { key: "initial", label: "Výška úveru (€)", min: 20000, max: 200000, step: 500, val: 87500 },
-      { key: "monthly", label: "Riadna splátka (€)", min: 200, max: 1200, step: 1, val: 447 },
       { key: "bonus", label: "Mesačný bonus (€)", min: 0, max: 1500, step: 50, val: 300 },
       { key: "oneTime", label: "Jednorazový bonus (€)", min: 0, max: 20000, step: 300, val: 0 },
-      { key: "rate1", label: "Úrok počas fixácie (%)", min: 1, max: 8, step: 0.1, val: 3.7 },
+      { key: "rate1", label: "Úrok počas fixácie (%)", min: 0, max: 8, step: 0.1, val: 3.7 },
       { key: "fixYears", label: "Koniec fixácie (rok)", min: 1, max: 15, step: 1, val: 3 },
-      { key: "rate2", label: "Nový úrok po fixácii (%)", min: 1, max: 10, step: 0.1, val: 4.0 },
+      { key: "rate2", label: "Nový úrok po fixácii (%)", min: 0, max: 10, step: 0.1, val: 4.0 },
       { key: "years", label: "Horizont (roky)", min: 5, max: 30, step: 1, val: 25 }
     ];
 
     const state = Object.fromEntries(cfg.map(c => [c.key, c.val]));
+
     const controlsEl = document.getElementById("controls");
+    const pmtInfoEl = document.getElementById("pmtInfo");
     const kpisEl = document.getElementById("kpis");
     const canvas = document.getElementById("chart");
     const ctx = canvas.getContext("2d");
+
+    function calcAnnuity(principal, annualRatePct, years) {
+      const months = Math.max(1, Math.round(years * 12));
+      const r = annualRatePct / 100 / 12;
+      if (r <= 0) return principal / months;
+      return principal * (r / (1 - Math.pow(1 + r, -months)));
+    }
 
     cfg.forEach(c => {
       const div = document.createElement("div");
@@ -93,6 +101,8 @@
     function simulate(withBonus) {
       const totalMonths = state.years * 12;
       const fixMonths = Math.min(totalMonths, state.fixYears * 12);
+      const basePmtInitial = calcAnnuity(state.initial, state.rate1, state.years);
+
       let bal = Math.max(0, state.initial - (withBonus ? state.oneTime : 0));
       let interest = 0;
       let cumInterest = 0;
@@ -100,7 +110,8 @@
       const yearly = [];
 
       let r = state.rate1 / 100 / 12;
-      let pmt = state.monthly + (withBonus ? state.bonus : 0);
+      let pmt = basePmtInitial + (withBonus ? state.bonus : 0);
+      let refixBasePmt = basePmtInitial;
 
       let yearInterest = 0;
       let yearPrincipal = withBonus ? Math.min(state.initial, state.oneTime) : 0;
@@ -109,8 +120,8 @@
         if (m === fixMonths + 1) {
           r = state.rate2 / 100 / 12;
           const remMonths = totalMonths - fixMonths;
-          const basePmt = r > 0 ? bal * (r / (1 - Math.pow(1 + r, -remMonths))) : bal / remMonths;
-          pmt = basePmt + (withBonus ? state.bonus : 0);
+          refixBasePmt = calcAnnuity(bal, state.rate2, remMonths / 12);
+          pmt = refixBasePmt + (withBonus ? state.bonus : 0);
         }
 
         const prevBal = bal;
@@ -138,7 +149,7 @@
           yearPrincipal = 0;
         }
       }
-      return { bal, interest, series, yearly };
+      return { bal, interest, series, yearly, basePmtInitial, refixBasePmt };
     }
 
     const fmt = n => Math.round(n).toLocaleString("sk-SK") + " €";
@@ -148,9 +159,9 @@
     function buildSummaryText(base, bonus) {
       const saved = Math.max(0, base.interest - bonus.interest);
       return [
-        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., splátka ${state.monthly} €)`,
+        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${Math.round(base.basePmtInitial)} €)`,
+        `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${Math.round(base.refixBasePmt)} €`,
         `Bonusy: ${state.bonus} € / mes., jednorazovo ${state.oneTime} €`,
-        `Fixácia: ${state.rate1} % do ${state.fixYears}. roku, potom ${state.rate2} %`,
         `Preplatenie bez bonusu: ${fmt(base.interest)}`,
         `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
         `Úspora na úrokoch: ${fmt(saved)}`,
@@ -246,6 +257,11 @@
       lastSim = { base, bonus };
       const saved = Math.max(0, base.interest - bonus.interest);
 
+      const refixNote = state.fixYears < state.years
+        ? ` · po refixácii: ${fmt(base.refixBasePmt)}`
+        : "";
+      pmtInfoEl.textContent = `Vypočítaná anuita: ${fmt(base.basePmtInitial)}${refixNote}`;
+
       kpisEl.innerHTML = `
         <div class="kpi"><div class="lbl">Preplatenie bez bonusu</div><div class="val warn">${fmt(base.interest)}</div></div>
         <div class="kpi"><div class="lbl">Preplatenie s bonusmi</div><div class="val">${fmt(bonus.interest)}</div></div>
@@ -283,7 +299,7 @@
       }
 
       const years = Math.max(1, state.years);
-      const tickStep = years <= 10 ? 2 : years <= 20 ? 5 : 5;
+      const tickStep = years <= 10 ? 2 : 5;
       const ticks = [];
       for (let yr = 0; yr <= years; yr += tickStep) ticks.push(yr);
       if (ticks[ticks.length - 1] !== years) ticks.push(years);
