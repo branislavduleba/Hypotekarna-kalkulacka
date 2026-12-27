@@ -81,8 +81,11 @@
     .warn { color: var(--warn); }
     canvas { width: 100%; height: 340px; background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
     .chart-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chart-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { font-size: .82rem; color: #bbf7d0; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.4); padding: 5px 10px; border-radius: 999px; font-weight: 600; }
     .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin-top: 10px; }
     .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .vline { width: 14px; height: 2px; border-top: 2px dashed #e2e8f0; display: inline-block; margin-right: 6px; vertical-align: middle; }
     .vline-refix { width: 14px; height: 2px; border-top: 2px dotted #94a3b8; display: inline-block; margin-right: 6px; vertical-align: middle; }
   </style>
 </head>
@@ -91,7 +94,7 @@
     <div class="card hdr">
       <div>
         <h1>Simulácia splácania hypotéky + refixácia</h1>
-        <p class="sub">Graf zobrazuje základný bankový harmonogram; bonusy sa rátajú v pozadí pre KPI a export.</p>
+        <p class="sub">Offline zdieľateľný súbor — anuitnú splátku počíta automaticky z úveru, úroku a doby.</p>
       </div>
       <div class="actions">
         <button class="btn secondary" id="shareSummary" type="button">Zdieľať</button>
@@ -107,7 +110,7 @@
       </div>
       <div class="pmt-meta">
         <div class="pmt-chip"><span>Po refixácii</span><strong id="pmtRefix">—</strong></div>
-        <div class="pmt-chip"><span id="pmtBonusLabel">V mesiaci s bonusom</span><strong id="pmtWithBonus">—</strong></div>
+        <div class="pmt-chip"><span id="pmtBonusLabel">S bonusom</span><strong id="pmtWithBonus">—</strong></div>
       </div>
     </div>
 
@@ -129,13 +132,37 @@
     <div class="card">
       <div class="chart-hdr">
         <div>
-          <h2>Dĺžka splácania (základný harmonogram bez bonusu)</h2>
-          <p class="sub" id="balanceSub">Zobrazuje zostatok istiny podľa banky; bonusy sa prejavujú v KPI a CSV.</p>
+          <h2>Dĺžka splácania (zostatok istiny)</h2>
+          <p class="sub" id="balanceSub">Porovnanie vývoja zostatku s bonusmi a bez bonusov.</p>
         </div>
       </div>
       <canvas id="chart" width="900" height="340"></canvas>
       <div class="legend">
         <span><i class="dot" style="background:#f59e0b"></i>Zostatok bez bonusu</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Zostatok s bonusmi</span>
+        <span><i class="vline-refix"></i>Refixácia</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chart-hdr">
+        <div>
+          <h2>Rozklad splátky: istina vs. úrok</h2>
+          <p class="sub" id="crossoverDesc">Ročný vývoj istiny a úroku.</p>
+        </div>
+        <div class="chart-tools">
+          <div class="seg" id="splitModeBtns" role="group" aria-label="Režim rozkladu splátky">
+            <button type="button" data-mode="bonus" class="active">S bonusmi</button>
+            <button type="button" data-mode="base">Bez bonusu</button>
+          </div>
+          <span class="badge" id="crossoverBadge">Bod zlomu: —</span>
+        </div>
+      </div>
+      <canvas id="splitChart" width="900" height="340"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#22c55e"></i>Istina / rok</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Úrok / rok</span>
+        <span><i class="vline"></i>Bod zlomu (istina &gt; úrok)</span>
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
@@ -162,7 +189,8 @@
 
     const state = {
       ...Object.fromEntries(cfg.map(c => [c.key, c.val])),
-      bonusFreq: 1
+      bonusFreq: 1,
+      splitMode: "bonus"
     };
 
     const controlsEl = document.getElementById("controls");
@@ -173,9 +201,13 @@
     const pmtBonusLabelEl = document.getElementById("pmtBonusLabel");
     const kpisEl = document.getElementById("kpis");
     const balanceSubEl = document.getElementById("balanceSub");
+    const crossoverBadgeEl = document.getElementById("crossoverBadge");
+    const crossoverDescEl = document.getElementById("crossoverDesc");
 
     const canvas = document.getElementById("chart");
     const ctx = canvas.getContext("2d");
+    const splitCanvas = document.getElementById("splitChart");
+    const splitCtx = splitCanvas.getContext("2d");
 
     function calcAnnuity(principal, annualRatePct, months) {
       const n = Math.max(1, Math.round(months));
@@ -206,6 +238,15 @@
       });
     });
 
+    document.querySelectorAll("#splitModeBtns button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.splitMode = btn.dataset.mode;
+        document.querySelectorAll("#splitModeBtns button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        render();
+      });
+    });
+
     function simulate(withBonus) {
       const totalMonths = state.years * 12;
       const fixMonths = Math.min(totalMonths, state.fixYears * 12);
@@ -226,6 +267,7 @@
       let yearInterest = 0;
       let yearPrincipal = 0;
       let yearOneTime = oneTimeApplied;
+      let firstCrossoverMonth = null;
       let payoffMonth = bal <= 0 ? 0 : null;
 
       for (let m = 1; m <= totalMonths; m++) {
@@ -247,6 +289,10 @@
 
         if (payoffMonth === null && bal <= 0.005) {
           payoffMonth = m;
+        }
+
+        if (firstCrossoverMonth === null && principalPaid > intr && bal > 0) {
+          firstCrossoverMonth = m;
         }
 
         interest += intr;
@@ -271,6 +317,9 @@
         }
       }
 
+      const crossoverYearRow = yearly.find(row => row.principalPaid > row.interestPaid && row.balance > 0)
+        || yearly.find(row => row.principalPaid > row.interestPaid);
+
       return {
         bal,
         interest,
@@ -279,7 +328,9 @@
         basePmtInitial,
         refixBasePmt,
         oneTimeApplied,
-        payoffMonth
+        payoffMonth,
+        crossoverYear: crossoverYearRow ? crossoverYearRow.year : null,
+        crossoverMonth: firstCrossoverMonth
       };
     }
 
@@ -303,8 +354,19 @@
       return Math.round(val) + " €";
     }
 
+    function formatCrossoverText(sim, modeLabel) {
+      const extra = sim.oneTimeApplied > 0 ? ` (jednorazový bonus ${fmt(sim.oneTimeApplied)} odpočítaný na štarte)` : "";
+      if (!sim.crossoverYear) {
+        return `${modeLabel}: počas celého horizontu už istina prevažuje alebo je úrok 0 €${extra}.`;
+      }
+      const monthNote = sim.crossoverMonth ? ` (mesačne od ${sim.crossoverMonth}. mesiaca)` : "";
+      return `${modeLabel}: od ${sim.crossoverYear}. roku${monthNote} ide viac na istinu než na úrok${extra}.`;
+    }
+
     function buildSummaryText(base, bonus) {
       const saved = Math.max(0, base.interest - bonus.interest);
+      const activeSplit = state.splitMode === "bonus" ? bonus : base;
+      const crossText = activeSplit.crossoverYear ? `${activeSplit.crossoverYear}. rok` : "od začiatku / neuplatní sa";
       const payoffText = bonus.payoffMonth !== null
         ? `${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
         : `${state.years} r.`;
@@ -312,6 +374,7 @@
         `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
         `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}`,
         `Bonus: ${state.bonus} € (${freqLabels[state.bonusFreq]}), jednorazovo ${state.oneTime} €`,
+        `Bod zlomu (${state.splitMode === "bonus" ? "s bonusmi" : "bez bonusu"}): ${crossText}`,
         `Orientačné doplatenie s bonusmi: ${payoffText}`,
         `Preplatenie bez bonusu: ${fmt(base.interest)}`,
         `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
@@ -403,7 +466,7 @@
     }
 
     function drawChart(targetCtx, w, h, opts) {
-      const { maxVal, yLabel, seriesList, refixYear = null, startYear = 0 } = opts;
+      const { maxVal, yLabel, seriesList, crossoverYear = null, refixYear = null, startYear = 0 } = opts;
       const left = 68, right = 18, top = 20, bottom = 46;
       const plotW = Math.max(10, w - left - right);
       const plotH = Math.max(10, h - top - bottom);
@@ -439,7 +502,13 @@
       for (let yr = startYear; yr <= years; yr += tickStep) ticks.push(yr);
       if (ticks[ticks.length - 1] !== years) ticks.push(years);
 
-      const xForYear = yr => left + (yr / years) * plotW;
+      const xForYear = yr => {
+        if (startYear === 1) {
+          if (years === 1) return left + plotW / 2;
+          return left + ((yr - 1) / (years - 1)) * plotW;
+        }
+        return left + (yr / years) * plotW;
+      };
 
       targetCtx.textBaseline = "top";
       ticks.forEach(yr => {
@@ -466,6 +535,27 @@
         targetCtx.lineTo(rx, top + plotH);
         targetCtx.stroke();
         targetCtx.restore();
+      }
+
+      if (crossoverYear !== null) {
+        const clamped = Math.min(years, Math.max(startYear, crossoverYear));
+        const cx = xForYear(clamped);
+        targetCtx.save();
+        targetCtx.setLineDash([5, 5]);
+        targetCtx.strokeStyle = "rgba(226,232,240,.78)";
+        targetCtx.lineWidth = 1.5;
+        targetCtx.beginPath();
+        targetCtx.moveTo(cx, top);
+        targetCtx.lineTo(cx, top + plotH);
+        targetCtx.stroke();
+        targetCtx.restore();
+
+        targetCtx.fillStyle = "#e2e8f0";
+        targetCtx.font = "11px system-ui, -apple-system, sans-serif";
+        const nearRight = cx > left + plotW - 76;
+        targetCtx.textAlign = nearRight ? "right" : "left";
+        targetCtx.textBaseline = "top";
+        targetCtx.fillText(`Zlom: ${crossoverYear}. r.`, cx + (nearRight ? -6 : 6), top + 2);
       }
 
       targetCtx.fillStyle = "#cbd5e1";
@@ -518,21 +608,54 @@
       `;
 
       const payoffLabel = bonus.payoffMonth !== null
-        ? `odhad doplatenia s bonusmi ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
+        ? `doplatenie s bonusmi cca ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
         : `doplatenie po ${state.years} r.`;
-      balanceSubEl.textContent = `Základný harmonogram (${state.years} r.) · v pozadí (${freqLabels[state.bonusFreq]}): ${payoffLabel}.`;
+      balanceSubEl.textContent = `Porovnanie s bonusmi (${freqLabels[state.bonusFreq]}) · ${payoffLabel}.`;
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
-      const maxBalance = Math.max(state.initial, ...base.series, 1);
+      const bonusPoints = bonus.series.map((val, idx) => ({ year: idx, val }));
+      const maxBalance = Math.max(state.initial, ...base.series, ...bonus.series, 1);
       const refixMarker = state.fixYears < state.years ? state.fixYears : null;
 
-      const size = resizeCanvas(canvas, ctx);
-      drawChart(ctx, size.w, size.h, {
+      const size1 = resizeCanvas(canvas, ctx);
+      drawChart(ctx, size1.w, size1.h, {
         maxVal: maxBalance,
         yLabel: "Zostatok istiny",
         startYear: 0,
         refixYear: refixMarker,
-        seriesList: [{ points: basePoints, color: "#f59e0b" }]
+        seriesList: [
+          { points: basePoints, color: "#f59e0b" },
+          { points: bonusPoints, color: "#38bdf8" }
+        ]
+      });
+
+      const splitSim = state.splitMode === "bonus" ? bonus : base;
+      const modeLabel = state.splitMode === "bonus" ? "S bonusmi" : "Bez bonusu";
+
+      crossoverBadgeEl.textContent = splitSim.crossoverYear
+        ? `Bod zlomu: ${splitSim.crossoverYear}. rok`
+        : "Bod zlomu: —";
+      crossoverDescEl.textContent = formatCrossoverText(splitSim, modeLabel);
+
+      const principalPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.principalPaid }));
+      const interestPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.interestPaid }));
+      const maxSplit = Math.max(
+        ...principalPoints.map(p => p.val),
+        ...interestPoints.map(p => p.val),
+        1
+      );
+
+      const size2 = resizeCanvas(splitCanvas, splitCtx);
+      drawChart(splitCtx, size2.w, size2.h, {
+        maxVal: maxSplit,
+        yLabel: "Ročná platba",
+        startYear: 1,
+        refixYear: refixMarker,
+        crossoverYear: splitSim.crossoverYear,
+        seriesList: [
+          { points: interestPoints, color: "#f59e0b" },
+          { points: principalPoints, color: "#22c55e" }
+        ]
       });
     }
 
