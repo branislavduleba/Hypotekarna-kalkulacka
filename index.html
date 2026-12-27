@@ -116,7 +116,7 @@
 
     <div class="card grid" id="controls">
       <div class="freq-wrap">
-        <span class="freq-lbl">Frekvencia bonusovej splátky</span>
+        <span class="freq-lbl">Frekvencia bonusovej splátky (započítaná na pozadí)</span>
         <div class="seg" id="freqBtns" role="group" aria-label="Frekvencia bonusovej splátky">
           <button type="button" data-freq="1" class="active">Každý mesiac</button>
           <button type="button" data-freq="2">Každý 2. mesiac</button>
@@ -147,12 +147,12 @@
     <div class="card">
       <div class="chart-hdr">
         <div>
-          <h2>Rozklad splátky: istina vs. úrok</h2>
-          <p class="sub" id="crossoverDesc">Ročný vývoj istiny a úroku.</p>
+          <h2>Rozklad štandardnej splátky: istina vs. úrok</h2>
+          <p class="sub" id="crossoverDesc">Zobrazuje len bankovú splátku (bez bonusov v grafe); bonusy sa premietajú cez nižší zostatok.</p>
         </div>
         <div class="chart-tools">
           <div class="seg" id="splitModeBtns" role="group" aria-label="Režim rozkladu splátky">
-            <button type="button" data-mode="bonus" class="active">S bonusmi</button>
+            <button type="button" data-mode="bonus" class="active">S bonusmi (v pozadí)</button>
             <button type="button" data-mode="base">Bez bonusu</button>
           </div>
           <span class="badge" id="crossoverBadge">Bod zlomu: —</span>
@@ -160,8 +160,8 @@
       </div>
       <canvas id="splitChart" width="900" height="340"></canvas>
       <div class="legend">
-        <span><i class="dot" style="background:#22c55e"></i>Istina / rok</span>
-        <span><i class="dot" style="background:#f59e0b"></i>Úrok / rok</span>
+        <span><i class="dot" style="background:#22c55e"></i>Istina zo štandardnej splátky</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Úrok banke</span>
         <span><i class="vline"></i>Bod zlomu (istina &gt; úrok)</span>
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
@@ -266,8 +266,9 @@
 
       let yearInterest = 0;
       let yearPrincipal = 0;
+      let yearBankPrincipal = 0;
       let yearOneTime = oneTimeApplied;
-      let firstCrossoverMonth = null;
+      let firstStandardCrossoverMonth = null;
       let payoffMonth = bal <= 0 ? 0 : null;
 
       for (let m = 1; m <= totalMonths; m++) {
@@ -279,26 +280,32 @@
         }
 
         const isBonusMonth = withBonus && (m % state.bonusFreq === 0);
-        const pmt = basePmt + (isBonusMonth ? state.bonus : 0);
+        const bonusPmt = isBonusMonth ? state.bonus : 0;
+        const pmt = basePmt + bonusPmt;
 
         const prevBal = bal;
         const intr = bal > 0 ? bal * r : 0;
-        const pay = bal > 0 ? Math.min(bal + intr, pmt) : 0;
-        bal = Math.max(0, bal + intr - pay);
+        const totalDue = bal + intr;
+        const pay = bal > 0 ? Math.min(totalDue, pmt) : 0;
+        bal = Math.max(0, totalDue - pay);
+
         const principalPaid = Math.max(0, prevBal - bal);
+        const bankPay = bal > 0 ? Math.min(totalDue, basePmt) : pay;
+        const bankPrincipal = Math.max(0, Math.min(prevBal, bankPay - intr));
 
         if (payoffMonth === null && bal <= 0.005) {
           payoffMonth = m;
         }
 
-        if (firstCrossoverMonth === null && principalPaid > intr && bal > 0) {
-          firstCrossoverMonth = m;
+        if (firstStandardCrossoverMonth === null && prevBal > 0 && bankPrincipal > intr) {
+          firstStandardCrossoverMonth = m;
         }
 
         interest += intr;
         cumInterest += intr;
         yearInterest += intr;
         yearPrincipal += principalPaid;
+        yearBankPrincipal += bankPrincipal;
 
         if (m % 12 === 0 || m === totalMonths) {
           const yearIdx = Math.ceil(m / 12);
@@ -306,6 +313,7 @@
           yearly.push({
             year: yearIdx,
             principalPaid: Math.round(yearPrincipal * 100) / 100,
+            bankPrincipalPaid: Math.round(yearBankPrincipal * 100) / 100,
             oneTimePaid: Math.round(yearOneTime * 100) / 100,
             interestPaid: Math.round(yearInterest * 100) / 100,
             cumInterest: Math.round(cumInterest * 100) / 100,
@@ -313,12 +321,13 @@
           });
           yearInterest = 0;
           yearPrincipal = 0;
+          yearBankPrincipal = 0;
           yearOneTime = 0;
         }
       }
 
-      const crossoverYearRow = yearly.find(row => row.principalPaid > row.interestPaid && row.balance > 0)
-        || yearly.find(row => row.principalPaid > row.interestPaid);
+      const crossoverYearRow = yearly.find(row => row.bankPrincipalPaid > row.interestPaid && row.balance > 0)
+        || yearly.find(row => row.bankPrincipalPaid > row.interestPaid && (row.bankPrincipalPaid + row.interestPaid) > 0);
 
       return {
         bal,
@@ -330,7 +339,7 @@
         oneTimeApplied,
         payoffMonth,
         crossoverYear: crossoverYearRow ? crossoverYearRow.year : null,
-        crossoverMonth: firstCrossoverMonth
+        crossoverMonth: firstStandardCrossoverMonth
       };
     }
 
@@ -355,12 +364,11 @@
     }
 
     function formatCrossoverText(sim, modeLabel) {
-      const extra = sim.oneTimeApplied > 0 ? ` (jednorazový bonus ${fmt(sim.oneTimeApplied)} odpočítaný na štarte)` : "";
       if (!sim.crossoverYear) {
-        return `${modeLabel}: počas celého horizontu už istina prevažuje alebo je úrok 0 €${extra}.`;
+        return `${modeLabel}: počas celého horizontu už istina zo štandardnej splátky prevažuje alebo je úrok 0 €.`;
       }
       const monthNote = sim.crossoverMonth ? ` (mesačne od ${sim.crossoverMonth}. mesiaca)` : "";
-      return `${modeLabel}: od ${sim.crossoverYear}. roku${monthNote} ide viac na istinu než na úrok${extra}.`;
+      return `${modeLabel}: od ${sim.crossoverYear}. roku${monthNote} ide viac zo štandardnej splátky na istinu než na úrok.`;
     }
 
     function buildSummaryText(base, bonus) {
@@ -374,7 +382,7 @@
         `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
         `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}`,
         `Bonus: ${state.bonus} € (${freqLabels[state.bonusFreq]}), jednorazovo ${state.oneTime} €`,
-        `Bod zlomu (${state.splitMode === "bonus" ? "s bonusmi" : "bez bonusu"}): ${crossText}`,
+        `Bod zlomu štandardnej splátky (${state.splitMode === "bonus" ? "s bonusmi v pozadí" : "bez bonusu"}): ${crossText}`,
         `Orientačné doplatenie s bonusmi: ${payoffText}`,
         `Preplatenie bez bonusu: ${fmt(base.interest)}`,
         `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
@@ -417,7 +425,8 @@
         "Uroky bez bonusu (EUR)",
         "Kumulativne uroky bez bonusu (EUR)",
         "Zostatok bez bonusu (EUR)",
-        "Istina s bonusmi (EUR)",
+        "Istina celkom s bonusmi (EUR)",
+        "Standardna istina s bonusmi (EUR)",
         "Jednorazovy bonus (EUR)",
         "Uroky s bonusmi (EUR)",
         "Kumulativne uroky s bonusmi (EUR)",
@@ -425,7 +434,7 @@
       ];
 
       const rows = base.yearly.map((bRow, i) => {
-        const pRow = bonus.yearly[i] || { principalPaid: 0, oneTimePaid: 0, interestPaid: 0, cumInterest: bonus.interest, balance: 0 };
+        const pRow = bonus.yearly[i] || { principalPaid: 0, bankPrincipalPaid: 0, oneTimePaid: 0, interestPaid: 0, cumInterest: bonus.interest, balance: 0 };
         return [
           bRow.year,
           fmtCsvNum(bRow.principalPaid),
@@ -433,6 +442,7 @@
           fmtCsvNum(bRow.cumInterest),
           fmtCsvNum(bRow.balance),
           fmtCsvNum(pRow.principalPaid),
+          fmtCsvNum(pRow.bankPrincipalPaid),
           fmtCsvNum(pRow.oneTimePaid),
           fmtCsvNum(pRow.interestPaid),
           fmtCsvNum(pRow.cumInterest),
@@ -630,14 +640,14 @@
       });
 
       const splitSim = state.splitMode === "bonus" ? bonus : base;
-      const modeLabel = state.splitMode === "bonus" ? "S bonusmi" : "Bez bonusu";
+      const modeLabel = state.splitMode === "bonus" ? "S bonusmi (v pozadí)" : "Bez bonusu";
 
       crossoverBadgeEl.textContent = splitSim.crossoverYear
         ? `Bod zlomu: ${splitSim.crossoverYear}. rok`
         : "Bod zlomu: —";
       crossoverDescEl.textContent = formatCrossoverText(splitSim, modeLabel);
 
-      const principalPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.principalPaid }));
+      const principalPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.bankPrincipalPaid }));
       const interestPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.interestPaid }));
       const maxSplit = Math.max(
         ...principalPoints.map(p => p.val),
