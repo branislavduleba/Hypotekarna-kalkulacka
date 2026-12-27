@@ -336,6 +336,7 @@
       }
 
       const activeRows = yearly.filter(row => row.active);
+      const activeYears = activeRows.length ? activeRows[activeRows.length - 1].year : 1;
       const crossoverYearRow = activeRows.find(row => row.bankPrincipalPaid > row.interestPaid);
 
       return {
@@ -344,6 +345,7 @@
         series,
         yearly,
         activeRows,
+        activeYears,
         basePmtInitial,
         refixBasePmt,
         oneTimeApplied,
@@ -377,7 +379,8 @@
       if (!sim.crossoverYear) {
         return `${modeLabel}: počas celého horizontu už istina zo štandardnej splátky prevažuje alebo je úrok 0 €.`;
       }
-      const monthNote = sim.crossoverMonth ? ` (mesačne od ${sim.crossoverMonth}. mesiaca)` : "";
+      const approxYearFromMonth = sim.crossoverMonth ? Math.ceil(sim.crossoverMonth / 12) : sim.crossoverYear;
+      const monthNote = sim.crossoverMonth ? ` (mesačne od ${sim.crossoverMonth}. mesiaca · ~${approxYearFromMonth}. r.)` : "";
       return `${modeLabel}: od ${sim.crossoverYear}. roku${monthNote} ide viac zo štandardnej splátky na istinu než na úrok.`;
     }
 
@@ -486,7 +489,7 @@
     }
 
     function drawChart(targetCtx, w, h, opts) {
-      const { maxVal, yLabel, seriesList, crossoverYear = null, refixYear = null, startYear = 0 } = opts;
+      const { maxVal, yLabel, seriesList, crossoverYear = null, refixYear = null, startYear = 0, maxYears } = opts;
       const left = 68, right = 18, top = 20, bottom = 46;
       const plotW = Math.max(10, w - left - right);
       const plotH = Math.max(10, h - top - bottom);
@@ -516,15 +519,15 @@
         targetCtx.fillText(fmtAxisEur(val), left - 8, y);
       }
 
-      const years = Math.max(1, state.years);
-      const tickStep = years <= 10 ? 2 : 5;
+      const years = Math.max(1, maxYears ?? state.years);
+      const tickStep = years <= 8 ? 1 : years <= 14 ? 2 : 5;
       const ticks = [];
       for (let yr = startYear; yr <= years; yr += tickStep) ticks.push(yr);
       if (ticks[ticks.length - 1] !== years) ticks.push(years);
 
       const xForYear = yr => {
         if (startYear === 1) {
-          if (years === 1) return left + plotW / 2;
+          if (years <= 1) return left + plotW / 2;
           return left + ((yr - 1) / (years - 1)) * plotW;
         }
         return left + (yr / years) * plotW;
@@ -557,9 +560,8 @@
         targetCtx.restore();
       }
 
-      if (crossoverYear !== null) {
-        const clamped = Math.min(years, Math.max(startYear, crossoverYear));
-        const cx = xForYear(clamped);
+      if (crossoverYear !== null && crossoverYear >= startYear && crossoverYear <= years) {
+        const cx = xForYear(crossoverYear);
         targetCtx.save();
         targetCtx.setLineDash([5, 5]);
         targetCtx.strokeStyle = "rgba(226,232,240,.78)";
@@ -633,7 +635,7 @@
       balanceSubEl.textContent = `Porovnanie s bonusmi (${freqLabels[state.bonusFreq]}) · ${payoffLabel}.`;
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
-      const bonusPoints = bonus.series.map((val, idx) => ({ year: idx, val }));
+      const bonusPoints = bonus.series.slice(0, bonus.activeYears + 1).map((val, idx) => ({ year: idx, val }));
       const maxBalance = Math.max(state.initial, ...base.series, ...bonus.series, 1);
       const refixMarker = state.fixYears < state.years ? state.fixYears : null;
 
@@ -642,6 +644,7 @@
         maxVal: maxBalance,
         yLabel: "Zostatok istiny",
         startYear: 0,
+        maxYears: state.years,
         refixYear: refixMarker,
         seriesList: [
           { points: basePoints, color: "#f59e0b" },
@@ -652,6 +655,7 @@
       const splitSim = state.splitMode === "bonus" ? bonus : base;
       const modeLabel = state.splitMode === "bonus" ? "S bonusmi (v pozadí)" : "Bez bonusu";
       const rowsForChart = splitSim.activeRows.length ? splitSim.activeRows : splitSim.yearly;
+      const splitMaxYears = Math.max(1, splitSim.activeYears);
 
       crossoverBadgeEl.textContent = splitSim.crossoverYear
         ? `Bod zlomu: ${splitSim.crossoverYear}. rok`
@@ -671,6 +675,7 @@
         maxVal: maxSplit,
         yLabel: "Ročná platba",
         startYear: 1,
+        maxYears: splitMaxYears,
         refixYear: refixMarker,
         crossoverYear: splitSim.crossoverYear,
         seriesList: [
