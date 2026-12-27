@@ -34,6 +34,21 @@
     .ctrl strong { color: var(--text); }
     input[type="range"] { width: 100%; accent-color: var(--accent); }
 
+    .freq-wrap { grid-column: 1 / -1; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); }
+    .freq-lbl { font-size: .88rem; color: var(--muted); margin-bottom: 8px; display: block; }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seg button {
+      background: rgba(15,23,42,.75);
+      color: var(--muted);
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: .84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg button.active { background: var(--accent); color: #082f49; border-color: var(--accent); }
+
     .pmt-banner {
       background: linear-gradient(135deg, var(--pmt-bg), rgba(56, 189, 248, 0.06));
       border: 1.5px solid var(--pmt-border);
@@ -92,11 +107,22 @@
       </div>
       <div class="pmt-meta">
         <div class="pmt-chip"><span>Po refixácii</span><strong id="pmtRefix">—</strong></div>
-        <div class="pmt-chip"><span>S mesačným bonusom</span><strong id="pmtWithBonus">—</strong></div>
+        <div class="pmt-chip"><span id="pmtBonusLabel">V mesiaci s bonusom</span><strong id="pmtWithBonus">—</strong></div>
       </div>
     </div>
 
-    <div class="card grid" id="controls"></div>
+    <div class="card grid" id="controls">
+      <div class="freq-wrap">
+        <span class="freq-lbl">Frekvencia bonusovej splátky</span>
+        <div class="seg" id="freqBtns" role="group" aria-label="Frekvencia bonusovej splátky">
+          <button type="button" data-freq="1" class="active">Každý mesiac</button>
+          <button type="button" data-freq="2">Každý 2. mesiac</button>
+          <button type="button" data-freq="3">Každý 3. mesiac</button>
+          <button type="button" data-freq="6">Každý 6. mesiac</button>
+          <button type="button" data-freq="12">Raz ročne</button>
+        </div>
+      </div>
+    </div>
 
     <div class="card kpis" id="kpis"></div>
 
@@ -118,7 +144,7 @@
   <script>
     const cfg = [
       { key: "initial", label: "Výška úveru (€)", min: 20000, max: 200000, step: 500, val: 87500 },
-      { key: "bonus", label: "Mesačný bonus (€)", min: 0, max: 1500, step: 50, val: 300 },
+      { key: "bonus", label: "Bonusová splátka (€)", min: 0, max: 1500, step: 50, val: 300 },
       { key: "oneTime", label: "Jednorazový bonus (€)", min: 0, max: 20000, step: 300, val: 0 },
       { key: "rate1", label: "Úrok počas fixácie (%)", min: 0, max: 8, step: 0.1, val: 3.7 },
       { key: "fixYears", label: "Koniec fixácie (rok)", min: 1, max: 15, step: 1, val: 3 },
@@ -126,12 +152,25 @@
       { key: "years", label: "Horizont (roky)", min: 5, max: 30, step: 1, val: 25 }
     ];
 
-    const state = Object.fromEntries(cfg.map(c => [c.key, c.val]));
+    const freqLabels = {
+      1: "každý mesiac",
+      2: "každý 2. mesiac",
+      3: "každý 3. mesiac",
+      6: "každý 6. mesiac",
+      12: "raz ročne"
+    };
+
+    const state = {
+      ...Object.fromEntries(cfg.map(c => [c.key, c.val])),
+      bonusFreq: 1
+    };
 
     const controlsEl = document.getElementById("controls");
+    const freqWrapEl = controlsEl.querySelector(".freq-wrap");
     const pmtMainEl = document.getElementById("pmtMain");
     const pmtRefixEl = document.getElementById("pmtRefix");
     const pmtWithBonusEl = document.getElementById("pmtWithBonus");
+    const pmtBonusLabelEl = document.getElementById("pmtBonusLabel");
     const kpisEl = document.getElementById("kpis");
     const balanceSubEl = document.getElementById("balanceSub");
 
@@ -150,10 +189,19 @@
       div.className = "ctrl";
       div.innerHTML = `<label><span>${c.label}</span><strong id="v_${c.key}">${c.val}</strong></label>
         <input type="range" id="r_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">`;
-      controlsEl.appendChild(div);
+      controlsEl.insertBefore(div, freqWrapEl);
       div.querySelector("input").addEventListener("input", e => {
         state[c.key] = parseFloat(e.target.value);
         document.getElementById("v_" + c.key).textContent = state[c.key];
+        render();
+      });
+    });
+
+    document.querySelectorAll("#freqBtns button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.bonusFreq = parseInt(btn.dataset.freq, 10);
+        document.querySelectorAll("#freqBtns button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
         render();
       });
     });
@@ -172,7 +220,7 @@
       const yearly = [];
 
       let r = state.rate1 / 100 / 12;
-      let pmt = basePmtInitial + (withBonus ? state.bonus : 0);
+      let basePmt = basePmtInitial;
       let refixBasePmt = basePmtInitial;
 
       let yearInterest = 0;
@@ -185,8 +233,11 @@
           r = state.rate2 / 100 / 12;
           const remMonths = totalMonths - fixMonths;
           refixBasePmt = calcAnnuity(bal, state.rate2, remMonths);
-          pmt = refixBasePmt + (withBonus ? state.bonus : 0);
+          basePmt = refixBasePmt;
         }
+
+        const isBonusMonth = withBonus && (m % state.bonusFreq === 0);
+        const pmt = basePmt + (isBonusMonth ? state.bonus : 0);
 
         const prevBal = bal;
         const intr = bal > 0 ? bal * r : 0;
@@ -260,9 +311,8 @@
       return [
         `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
         `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}`,
-        `S mesačným bonusom: ${fmt(base.basePmtInitial + state.bonus)}`,
+        `Bonus: ${state.bonus} € (${freqLabels[state.bonusFreq]}), jednorazovo ${state.oneTime} €`,
         `Orientačné doplatenie s bonusmi: ${payoffText}`,
-        `Bonusy: ${state.bonus} € / mes., jednorazovo ${state.oneTime} €`,
         `Preplatenie bez bonusu: ${fmt(base.interest)}`,
         `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
         `Úspora na úrokoch: ${fmt(saved)}`,
@@ -332,7 +382,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `hypoteka-rocny-prehlad-${state.initial}eur-${state.years}r.csv`;
+      a.download = `hypoteka-rocny-prehlad-${state.initial}eur-${state.years}r-freq${state.bonusFreq}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -457,6 +507,7 @@
       pmtRefixEl.textContent = state.fixYears < state.years
         ? `${fmt(base.refixBasePmt)} (${state.rate2} %)`
         : "Bez refixácie";
+      pmtBonusLabelEl.textContent = `S bonusom (${freqLabels[state.bonusFreq]})`;
       pmtWithBonusEl.textContent = fmt(base.basePmtInitial + state.bonus);
 
       kpisEl.innerHTML = `
@@ -469,7 +520,7 @@
       const payoffLabel = bonus.payoffMonth !== null
         ? `odhad doplatenia s bonusmi ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
         : `doplatenie po ${state.years} r.`;
-      balanceSubEl.textContent = `Základný harmonogram (${state.years} r.) · v pozadí: ${payoffLabel}.`;
+      balanceSubEl.textContent = `Základný harmonogram (${state.years} r.) · v pozadí (${freqLabels[state.bonusFreq]}): ${payoffLabel}.`;
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
       const maxBalance = Math.max(state.initial, ...base.series, 1);
