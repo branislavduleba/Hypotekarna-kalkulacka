@@ -359,7 +359,8 @@
       return { w: cssW, h: cssH };
     }
 
-    function drawAxesAndGrid(targetCtx, w, h, maxVal, yLabel, seriesList, crossoverYear = null) {
+    function drawChart(targetCtx, w, h, opts) {
+      const { maxVal, yLabel, seriesList, crossoverYear = null, startYear = 0 } = opts;
       const left = 68, right = 18, top = 16, bottom = 46;
       const plotW = Math.max(10, w - left - right);
       const plotH = Math.max(10, h - top - bottom);
@@ -391,12 +392,20 @@
       const years = Math.max(1, state.years);
       const tickStep = years <= 10 ? 2 : 5;
       const ticks = [];
-      for (let yr = 0; yr <= years; yr += tickStep) ticks.push(yr);
+      for (let yr = startYear; yr <= years; yr += tickStep) ticks.push(yr);
       if (ticks[ticks.length - 1] !== years) ticks.push(years);
+
+      const xForYear = yr => {
+        if (startYear === 1) {
+          if (years === 1) return left + plotW / 2;
+          return left + ((yr - 1) / (years - 1)) * plotW;
+        }
+        return left + (yr / years) * plotW;
+      };
 
       targetCtx.textBaseline = "top";
       ticks.forEach(yr => {
-        const x = left + (yr / years) * plotW;
+        const x = xForYear(yr);
         targetCtx.strokeStyle = "rgba(148,163,184,.18)";
         targetCtx.beginPath();
         targetCtx.moveTo(x, top);
@@ -404,12 +413,13 @@
         targetCtx.stroke();
 
         targetCtx.fillStyle = "#94a3b8";
-        targetCtx.textAlign = yr === 0 ? "left" : yr === years ? "right" : "center";
+        targetCtx.textAlign = yr === startYear ? "left" : yr === years ? "right" : "center";
         targetCtx.fillText(yr + " r.", x, top + plotH + 8);
       });
 
       if (crossoverYear !== null) {
-        const cx = left + (Math.min(years, Math.max(0, crossoverYear)) / years) * plotW;
+        const clamped = Math.min(years, Math.max(startYear, crossoverYear));
+        const cx = xForYear(clamped);
         targetCtx.save();
         targetCtx.setLineDash([5, 5]);
         targetCtx.strokeStyle = "rgba(226,232,240,.75)";
@@ -422,9 +432,10 @@
 
         targetCtx.fillStyle = "#e2e8f0";
         targetCtx.font = "11px system-ui, -apple-system, sans-serif";
-        targetCtx.textAlign = cx > left + plotW - 70 ? "right" : "left";
+        const nearRight = cx > left + plotW - 76;
+        targetCtx.textAlign = nearRight ? "right" : "left";
         targetCtx.textBaseline = "top";
-        targetCtx.fillText(`Zlom: ${crossoverYear}. r.`, cx + (cx > left + plotW - 70 ? -6 : 6), top + 4);
+        targetCtx.fillText(`Zlom: ${crossoverYear}. r.`, cx + (nearRight ? -6 : 6), top + 4);
       }
 
       targetCtx.fillStyle = "#cbd5e1";
@@ -440,12 +451,12 @@
       targetCtx.fillText(yLabel, 0, 0);
       targetCtx.restore();
 
-      seriesList.forEach(({ arr, color }) => {
-        if (!arr.length) return;
+      seriesList.forEach(({ points, color }) => {
+        if (!points.length) return;
         targetCtx.beginPath();
-        arr.forEach((v, i) => {
-          const x = left + (i / Math.max(1, arr.length - 1)) * plotW;
-          const y = top + plotH - (v / safeMax) * plotH;
+        points.forEach((pt, i) => {
+          const x = xForYear(pt.year);
+          const y = top + plotH - (pt.val / safeMax) * plotH;
           if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
         });
         targetCtx.strokeStyle = color;
@@ -480,29 +491,45 @@
         : "Bod zlomu: —";
       crossoverDescEl.textContent = formatCrossoverText(base);
 
-      const size1 = resizeCanvas(canvas, ctx);
-      drawAxesAndGrid(ctx, size1.w, size1.h, state.initial, "Zostatok istiny", [
-        { arr: base.series, color: "#f59e0b" },
-        { arr: bonus.series, color: "#38bdf8" }
-      ]);
+      const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
+      const bonusPoints = bonus.series.map((val, idx) => ({ year: idx, val }));
+      const maxBalance = Math.max(
+        state.initial,
+        ...base.series,
+        ...bonus.series,
+        1
+      );
 
-      const principalSeries = [0, ...base.yearly.map(r => r.principalPaid)];
-      const interestSeries = [0, ...base.yearly.map(r => r.interestPaid)];
-      const maxSplit = Math.max(...principalSeries, ...interestSeries, 1);
+      const size1 = resizeCanvas(canvas, ctx);
+      drawChart(ctx, size1.w, size1.h, {
+        maxVal: maxBalance,
+        yLabel: "Zostatok istiny",
+        startYear: 0,
+        seriesList: [
+          { points: basePoints, color: "#f59e0b" },
+          { points: bonusPoints, color: "#38bdf8" }
+        ]
+      });
+
+      const principalPoints = base.yearly.map(r => ({ year: r.year, val: r.principalPaid }));
+      const interestPoints = base.yearly.map(r => ({ year: r.year, val: r.interestPaid }));
+      const maxSplit = Math.max(
+        ...principalPoints.map(p => p.val),
+        ...interestPoints.map(p => p.val),
+        1
+      );
 
       const size2 = resizeCanvas(splitCanvas, splitCtx);
-      drawAxesAndGrid(
-        splitCtx,
-        size2.w,
-        size2.h,
-        maxSplit,
-        "Ročná platba",
-        [
-          { arr: interestSeries, color: "#f59e0b" },
-          { arr: principalSeries, color: "#22c55e" }
-        ],
-        base.crossoverYear
-      );
+      drawChart(splitCtx, size2.w, size2.h, {
+        maxVal: maxSplit,
+        yLabel: "Ročná platba",
+        startYear: 1,
+        crossoverYear: base.crossoverYear,
+        seriesList: [
+          { points: interestPoints, color: "#f59e0b" },
+          { points: principalPoints, color: "#22c55e" }
+        ]
+      });
     }
 
     const shareBtn = document.getElementById("shareSummary");
