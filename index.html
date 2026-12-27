@@ -27,7 +27,7 @@
     .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; }
     .good { color: var(--good); }
     .warn { color: var(--warn); }
-    canvas { width: 100%; height: 320px; background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
+    canvas { width: 100%; height: 340px; background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
     .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin-top: 8px; }
     .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
   </style>
@@ -51,7 +51,7 @@
     <div class="card kpis" id="kpis"></div>
 
     <div class="card">
-      <canvas id="chart" width="900" height="320"></canvas>
+      <canvas id="chart" width="900" height="340"></canvas>
       <div class="legend">
         <span><i class="dot" style="background:#f59e0b"></i>Zostatok bez bonusu</span>
         <span><i class="dot" style="background:#38bdf8"></i>Zostatok s bonusmi</span>
@@ -142,6 +142,7 @@
     }
 
     const fmt = n => Math.round(n).toLocaleString("sk-SK") + " €";
+    const fmtAxisEur = n => Math.round(n / 1000) + "k €";
     const fmtCsvNum = n => Number(n).toFixed(2).replace(".", ",");
 
     function buildSummaryText(base, bonus) {
@@ -224,6 +225,19 @@
       URL.revokeObjectURL(url);
     }
 
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = Math.max(300, Math.round(rect.width || 900));
+      const cssH = Math.max(240, Math.round(rect.height || 340));
+      if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+        canvas.width = cssW * dpr;
+        canvas.height = cssH * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: cssW, h: cssH };
+    }
+
     let lastSim = null;
 
     function render() {
@@ -239,19 +253,77 @@
         <div class="kpi"><div class="lbl">Zostatok s bonusmi</div><div class="val">${fmt(bonus.bal)}</div></div>
       `;
 
-      const w = canvas.width, h = canvas.height, pad = 42;
+      const { w, h } = resizeCanvas();
+      const left = 64, right = 18, top = 16, bottom = 46;
+      const plotW = Math.max(10, w - left - right);
+      const plotH = Math.max(10, h - top - bottom);
+
       ctx.clearRect(0, 0, w, h);
       const maxVal = Math.max(state.initial, 1);
+
+      ctx.font = "11px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "middle";
+
+      const ySteps = 4;
+      for (let i = 0; i <= ySteps; i++) {
+        const frac = i / ySteps;
+        const val = maxVal * frac;
+        const y = top + plotH - frac * plotH;
+
+        ctx.strokeStyle = i === 0 ? "rgba(148,163,184,.45)" : "rgba(148,163,184,.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.textAlign = "right";
+        ctx.fillText(val === 0 ? "0 €" : fmtAxisEur(val), left - 8, y);
+      }
+
+      const years = Math.max(1, state.years);
+      const tickStep = years <= 10 ? 2 : years <= 20 ? 5 : 5;
+      const ticks = [];
+      for (let yr = 0; yr <= years; yr += tickStep) ticks.push(yr);
+      if (ticks[ticks.length - 1] !== years) ticks.push(years);
+
+      ctx.textBaseline = "top";
+      ticks.forEach(yr => {
+        const x = left + (yr / years) * plotW;
+        ctx.strokeStyle = "rgba(148,163,184,.18)";
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, top + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.textAlign = yr === 0 ? "left" : yr === years ? "right" : "center";
+        ctx.fillText(yr + " r.", x, top + plotH + 8);
+      });
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("Roky", left + plotW / 2, h - 2);
+
+      ctx.save();
+      ctx.translate(14, top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText("Zostatok istiny", 0, 0);
+      ctx.restore();
 
       const drawLine = (arr, color) => {
         ctx.beginPath();
         arr.forEach((v, i) => {
-          const x = pad + (i / Math.max(1, arr.length - 1)) * (w - pad * 2);
-          const y = h - pad - (v / maxVal) * (h - pad * 2);
+          const x = left + (i / Math.max(1, arr.length - 1)) * plotW;
+          const y = top + plotH - (v / maxVal) * plotH;
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         });
         ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.5;
         ctx.stroke();
       };
 
@@ -302,6 +374,7 @@
       downloadCsv(lastSim.base, lastSim.bonus);
     });
 
+    window.addEventListener("resize", render);
     render();
   </script>
 </body>
