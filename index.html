@@ -65,7 +65,11 @@
     .good { color: var(--good); }
     .warn { color: var(--warn); }
     canvas { width: 100%; height: 340px; background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
-    .chart-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chart-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chart-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .seg { display: inline-flex; background: rgba(15,23,42,.75); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 3px; gap: 3px; }
+    .seg button { background: transparent; color: var(--muted); border: 0; border-radius: 7px; padding: 6px 10px; font-size: .82rem; font-weight: 600; cursor: pointer; }
+    .seg button.active { background: var(--accent); color: #082f49; }
     .badge { font-size: .82rem; color: #bbf7d0; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.4); padding: 5px 10px; border-radius: 999px; font-weight: 600; }
     .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin-top: 10px; }
     .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
@@ -118,10 +122,16 @@
     <div class="card">
       <div class="chart-hdr">
         <div>
-          <h2>Rozklad splátky: istina vs. úrok (banka)</h2>
-          <p class="sub" id="crossoverDesc">Ročný vývoj istiny a úroku v základnom splátkovom kalendári bez bonusov.</p>
+          <h2>Rozklad splátky: istina vs. úrok</h2>
+          <p class="sub" id="crossoverDesc">Ročný vývoj istiny a úroku vrátane mesačných a jednorazových bonusov.</p>
         </div>
-        <span class="badge" id="crossoverBadge">Bod zlomu: —</span>
+        <div class="chart-tools">
+          <div class="seg" role="group" aria-label="Režim rozkladu splátky">
+            <button type="button" id="modeBonus" class="active">S bonusmi</button>
+            <button type="button" id="modeBase">Bez bonusu</button>
+          </div>
+          <span class="badge" id="crossoverBadge">Bod zlomu: —</span>
+        </div>
       </div>
       <canvas id="splitChart" width="900" height="340"></canvas>
       <div class="legend">
@@ -144,6 +154,7 @@
     ];
 
     const state = Object.fromEntries(cfg.map(c => [c.key, c.val]));
+    let splitMode = "bonus"; // "bonus" | "base"
 
     const controlsEl = document.getElementById("controls");
     const pmtMainEl = document.getElementById("pmtMain");
@@ -152,6 +163,8 @@
     const kpisEl = document.getElementById("kpis");
     const crossoverBadgeEl = document.getElementById("crossoverBadge");
     const crossoverDescEl = document.getElementById("crossoverDesc");
+    const modeBonusBtn = document.getElementById("modeBonus");
+    const modeBaseBtn = document.getElementById("modeBase");
 
     const canvas = document.getElementById("chart");
     const ctx = canvas.getContext("2d");
@@ -177,6 +190,16 @@
         render();
       });
     });
+
+    function setSplitMode(mode) {
+      splitMode = mode;
+      modeBonusBtn.classList.toggle("active", mode === "bonus");
+      modeBaseBtn.classList.toggle("active", mode === "base");
+      render();
+    }
+
+    modeBonusBtn.addEventListener("click", () => setSplitMode("bonus"));
+    modeBaseBtn.addEventListener("click", () => setSplitMode("base"));
 
     function simulate(withBonus) {
       const totalMonths = state.years * 12;
@@ -257,20 +280,23 @@
     };
     const fmtCsvNum = n => Number(n).toFixed(2).replace(".", ",");
 
-    function formatCrossoverText(base) {
-      if (!base.crossoverYear) return "Počas celého horizontu už istina prevažuje alebo je úrok 0 €.";
-      const monthNote = base.crossoverMonth ? ` (mesačne od ${base.crossoverMonth}. mesiaca)` : "";
-      return `Od ${base.crossoverYear}. roku${monthNote} ide viac na istinu než na úrok.`;
+    function formatCrossoverText(sim, modeLabel) {
+      if (!sim.crossoverYear) {
+        return `${modeLabel}: počas celého horizontu už istina prevažuje alebo je úrok 0 €.`;
+      }
+      const monthNote = sim.crossoverMonth ? ` (mesačne od ${sim.crossoverMonth}. mesiaca)` : "";
+      return `${modeLabel}: od ${sim.crossoverYear}. roku${monthNote} ide viac na istinu než na úrok.`;
     }
 
     function buildSummaryText(base, bonus) {
       const saved = Math.max(0, base.interest - bonus.interest);
-      const crossText = base.crossoverYear ? `${base.crossoverYear}. rok` : "od začiatku / neuplatní sa";
+      const activeSplit = splitMode === "bonus" ? bonus : base;
+      const crossText = activeSplit.crossoverYear ? `${activeSplit.crossoverYear}. rok` : "od začiatku / neuplatní sa";
       return [
         `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
         `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}`,
         `S mesačným bonusom: ${fmt(base.basePmtInitial + state.bonus)}`,
-        `Bod zlomu (istina > úrok): ${crossText}`,
+        `Bod zlomu (${splitMode === "bonus" ? "s bonusmi" : "bez bonusu"}): ${crossText}`,
         `Bonusy: ${state.bonus} € / mes., jednorazovo ${state.oneTime} €`,
         `Preplatenie bez bonusu: ${fmt(base.interest)}`,
         `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
@@ -486,10 +512,13 @@
         <div class="kpi"><div class="lbl">Zostatok s bonusmi</div><div class="val">${fmt(bonus.bal)}</div></div>
       `;
 
-      crossoverBadgeEl.textContent = base.crossoverYear
-        ? `Bod zlomu: ${base.crossoverYear}. rok`
+      const splitSim = splitMode === "bonus" ? bonus : base;
+      const modeLabel = splitMode === "bonus" ? "S bonusmi" : "Bez bonusu";
+
+      crossoverBadgeEl.textContent = splitSim.crossoverYear
+        ? `Bod zlomu: ${splitSim.crossoverYear}. rok`
         : "Bod zlomu: —";
-      crossoverDescEl.textContent = formatCrossoverText(base);
+      crossoverDescEl.textContent = formatCrossoverText(splitSim, modeLabel);
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
       const bonusPoints = bonus.series.map((val, idx) => ({ year: idx, val }));
@@ -511,8 +540,8 @@
         ]
       });
 
-      const principalPoints = base.yearly.map(r => ({ year: r.year, val: r.principalPaid }));
-      const interestPoints = base.yearly.map(r => ({ year: r.year, val: r.interestPaid }));
+      const principalPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.principalPaid }));
+      const interestPoints = splitSim.yearly.map(r => ({ year: r.year, val: r.interestPaid }));
       const maxSplit = Math.max(
         ...principalPoints.map(p => p.val),
         ...interestPoints.map(p => p.val),
@@ -524,7 +553,7 @@
         maxVal: maxSplit,
         yLabel: "Ročná platba",
         startYear: 1,
-        crossoverYear: base.crossoverYear,
+        crossoverYear: splitSim.crossoverYear,
         seriesList: [
           { points: interestPoints, color: "#f59e0b" },
           { points: principalPoints, color: "#22c55e" }
