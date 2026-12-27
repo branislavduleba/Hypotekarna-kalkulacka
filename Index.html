@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hypotekárna kalkulačka (87 500 €)</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --good: #22c55e; --warn: #f59e0b; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+    .card { background: var(--card); border-radius: 14px; padding: 18px; border: 1px solid rgba(255,255,255,.08); }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    h1 { margin: 0 0 6px; font-size: 1.35rem; }
+    p.sub { margin: 0; color: var(--muted); font-size: .92rem; }
+    .btn { background: var(--accent); color: #082f49; border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 700; cursor: pointer; font-size: .9rem; }
+    .btn.secondary { background: rgba(15,23,42,.75); color: var(--text); border: 1px solid rgba(255,255,255,.16); }
+    .btn:hover { filter: brightness(1.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .ctrl label { display: flex; justify-content: space-between; font-size: .88rem; color: var(--muted); margin-bottom: 4px; }
+    .ctrl strong { color: var(--text); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .kpi { background: rgba(15,23,42,.55); padding: 12px; border-radius: 10px; }
+    .kpi .lbl { font-size: .78rem; color: var(--muted); }
+    .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; }
+    .good { color: var(--good); }
+    .warn { color: var(--warn); }
+    canvas { width: 100%; height: 320px; background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin-top: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card hdr">
+      <div>
+        <h1>Simulácia splácania hypotéky + refixácia</h1>
+        <p class="sub">Offline zdieľateľný súbor — porovnáva zostatok istiny, úroky a exportuje ročný prehľad do CSV.</p>
+      </div>
+      <div class="actions">
+        <button class="btn secondary" id="shareSummary" type="button">Zdieľať</button>
+        <button class="btn secondary" id="copySummary" type="button">Kopírovať zhrnutie</button>
+        <button class="btn" id="exportCsv" type="button">Stiahnuť ročný prehľad (CSV)</button>
+      </div>
+    </div>
+
+    <div class="card grid" id="controls"></div>
+
+    <div class="card kpis" id="kpis"></div>
+
+    <div class="card">
+      <canvas id="chart" width="900" height="320"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#f59e0b"></i>Zostatok bez bonusu</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Zostatok s bonusmi</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const cfg = [
+      { key: "initial", label: "Výška úveru (€)", min: 20000, max: 200000, step: 500, val: 87500 },
+      { key: "monthly", label: "Riadna splátka (€)", min: 200, max: 1200, step: 1, val: 447 },
+      { key: "bonus", label: "Mesačný bonus (€)", min: 0, max: 1500, step: 50, val: 300 },
+      { key: "oneTime", label: "Jednorazový bonus (€)", min: 0, max: 20000, step: 300, val: 0 },
+      { key: "rate1", label: "Úrok počas fixácie (%)", min: 1, max: 8, step: 0.1, val: 3.7 },
+      { key: "fixYears", label: "Koniec fixácie (rok)", min: 1, max: 15, step: 1, val: 3 },
+      { key: "rate2", label: "Nový úrok po fixácii (%)", min: 1, max: 10, step: 0.1, val: 4.0 },
+      { key: "years", label: "Horizont (roky)", min: 5, max: 30, step: 1, val: 25 }
+    ];
+
+    const state = Object.fromEntries(cfg.map(c => [c.key, c.val]));
+    const controlsEl = document.getElementById("controls");
+    const kpisEl = document.getElementById("kpis");
+    const canvas = document.getElementById("chart");
+    const ctx = canvas.getContext("2d");
+
+    cfg.forEach(c => {
+      const div = document.createElement("div");
+      div.className = "ctrl";
+      div.innerHTML = `<label><span>${c.label}</span><strong id="v_${c.key}">${c.val}</strong></label>
+        <input type="range" id="r_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">`;
+      controlsEl.appendChild(div);
+      div.querySelector("input").addEventListener("input", e => {
+        state[c.key] = parseFloat(e.target.value);
+        document.getElementById("v_" + c.key).textContent = state[c.key];
+        render();
+      });
+    });
+
+    function simulate(withBonus) {
+      const totalMonths = state.years * 12;
+      const fixMonths = Math.min(totalMonths, state.fixYears * 12);
+      let bal = Math.max(0, state.initial - (withBonus ? state.oneTime : 0));
+      let interest = 0;
+      let cumInterest = 0;
+      const series = [bal];
+      const yearly = [];
+
+      let r = state.rate1 / 100 / 12;
+      let pmt = state.monthly + (withBonus ? state.bonus : 0);
+
+      let yearInterest = 0;
+      let yearPrincipal = withBonus ? Math.min(state.initial, state.oneTime) : 0;
+
+      for (let m = 1; m <= totalMonths; m++) {
+        if (m === fixMonths + 1) {
+          r = state.rate2 / 100 / 12;
+          const remMonths = totalMonths - fixMonths;
+          const basePmt = r > 0 ? bal * (r / (1 - Math.pow(1 + r, -remMonths))) : bal / remMonths;
+          pmt = basePmt + (withBonus ? state.bonus : 0);
+        }
+
+        const prevBal = bal;
+        const intr = bal > 0 ? bal * r : 0;
+        const pay = bal > 0 ? Math.min(bal + intr, pmt) : 0;
+        bal = Math.max(0, bal + intr - pay);
+        const principalPaid = Math.max(0, prevBal - bal);
+
+        interest += intr;
+        cumInterest += intr;
+        yearInterest += intr;
+        yearPrincipal += principalPaid;
+
+        if (m % 12 === 0 || m === totalMonths) {
+          const yearIdx = Math.ceil(m / 12);
+          series.push(bal);
+          yearly.push({
+            year: yearIdx,
+            principalPaid: Math.round(yearPrincipal * 100) / 100,
+            interestPaid: Math.round(yearInterest * 100) / 100,
+            cumInterest: Math.round(cumInterest * 100) / 100,
+            balance: Math.round(bal * 100) / 100
+          });
+          yearInterest = 0;
+          yearPrincipal = 0;
+        }
+      }
+      return { bal, interest, series, yearly };
+    }
+
+    const fmt = n => Math.round(n).toLocaleString("sk-SK") + " €";
+    const fmtCsvNum = n => Number(n).toFixed(2).replace(".", ",");
+
+    function buildSummaryText(base, bonus) {
+      const saved = Math.max(0, base.interest - bonus.interest);
+      return [
+        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., splátka ${state.monthly} €)`,
+        `Bonusy: ${state.bonus} € / mes., jednorazovo ${state.oneTime} €`,
+        `Fixácia: ${state.rate1} % do ${state.fixYears}. roku, potom ${state.rate2} %`,
+        `Preplatenie bez bonusu: ${fmt(base.interest)}`,
+        `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
+        `Úspora na úrokoch: ${fmt(saved)}`,
+        `Zostatok s bonusmi: ${fmt(bonus.bal)}`
+      ].join("\n");
+    }
+
+    async function copyToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    }
+
+    function flashButton(btn, label, ms = 2000) {
+      const prev = btn.dataset.prevLabel || btn.textContent;
+      btn.dataset.prevLabel = prev;
+      btn.textContent = label;
+      clearTimeout(btn._timer);
+      btn._timer = setTimeout(() => { btn.textContent = prev; }, ms);
+    }
+
+    function downloadCsv(base, bonus) {
+      const headers = [
+        "Rok",
+        "Istina bez bonusu (EUR)",
+        "Uroky bez bonusu (EUR)",
+        "Kumulativne uroky bez bonusu (EUR)",
+        "Zostatok bez bonusu (EUR)",
+        "Istina s bonusmi (EUR)",
+        "Uroky s bonusmi (EUR)",
+        "Kumulativne uroky s bonusmi (EUR)",
+        "Zostatok s bonusmi (EUR)"
+      ];
+
+      const rows = base.yearly.map((bRow, i) => {
+        const pRow = bonus.yearly[i] || { principalPaid: 0, interestPaid: 0, cumInterest: bonus.interest, balance: 0 };
+        return [
+          bRow.year,
+          fmtCsvNum(bRow.principalPaid),
+          fmtCsvNum(bRow.interestPaid),
+          fmtCsvNum(bRow.cumInterest),
+          fmtCsvNum(bRow.balance),
+          fmtCsvNum(pRow.principalPaid),
+          fmtCsvNum(pRow.interestPaid),
+          fmtCsvNum(pRow.cumInterest),
+          fmtCsvNum(pRow.balance)
+        ].join(";");
+      });
+
+      const csv = "\uFEFF" + [headers.join(";"), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hypoteka-rocny-prehlad-${state.initial}eur-${state.years}r.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    let lastSim = null;
+
+    function render() {
+      const base = simulate(false);
+      const bonus = simulate(true);
+      lastSim = { base, bonus };
+      const saved = Math.max(0, base.interest - bonus.interest);
+
+      kpisEl.innerHTML = `
+        <div class="kpi"><div class="lbl">Preplatenie bez bonusu</div><div class="val warn">${fmt(base.interest)}</div></div>
+        <div class="kpi"><div class="lbl">Preplatenie s bonusmi</div><div class="val">${fmt(bonus.interest)}</div></div>
+        <div class="kpi"><div class="lbl">Úspora na úrokoch</div><div class="val good">${fmt(saved)}</div></div>
+        <div class="kpi"><div class="lbl">Zostatok s bonusmi</div><div class="val">${fmt(bonus.bal)}</div></div>
+      `;
+
+      const w = canvas.width, h = canvas.height, pad = 42;
+      ctx.clearRect(0, 0, w, h);
+      const maxVal = Math.max(state.initial, 1);
+
+      const drawLine = (arr, color) => {
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = pad + (i / Math.max(1, arr.length - 1)) * (w - pad * 2);
+          const y = h - pad - (v / maxVal) * (h - pad * 2);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      };
+
+      drawLine(base.series, "#f59e0b");
+      drawLine(bonus.series, "#38bdf8");
+    }
+
+    const shareBtn = document.getElementById("shareSummary");
+    shareBtn.addEventListener("click", async () => {
+      if (!lastSim) return;
+      const text = buildSummaryText(lastSim.base, lastSim.bonus);
+      const shareData = {
+        title: "Simulácia splácania hypotéky",
+        text,
+        url: window.location.href.startsWith("http") ? window.location.href : undefined
+      };
+      if (navigator.share) {
+        try {
+          await navigator.share(shareData);
+          flashButton(shareBtn, "Odoslané");
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      try {
+        const ok = await copyToClipboard(text);
+        flashButton(shareBtn, ok ? "Skopírované" : "Nepodarilo sa");
+      } catch (_) {
+        flashButton(shareBtn, "Nepodarilo sa");
+      }
+    });
+
+    const copyBtn = document.getElementById("copySummary");
+    copyBtn.addEventListener("click", async () => {
+      if (!lastSim) return;
+      const text = buildSummaryText(lastSim.base, lastSim.bonus);
+      try {
+        const ok = await copyToClipboard(text);
+        flashButton(copyBtn, ok ? "Skopírované" : "Nepodarilo sa");
+      } catch (_) {
+        flashButton(copyBtn, "Nepodarilo sa");
+      }
+    });
+
+    document.getElementById("exportCsv").addEventListener("click", () => {
+      if (!lastSim) return;
+      downloadCsv(lastSim.base, lastSim.bonus);
+    });
+
+    render();
+  </script>
+</body>
+</html>
