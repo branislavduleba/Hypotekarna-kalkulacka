@@ -119,9 +119,9 @@
     </div>
 
     <div class="card grid" id="controls">
-      <h2>Základné parametre hypotéky</h2><div class="section-grid" id="basic"></div>
+      <h2>Základné parametre hypotéky</h2><label>Režim <select id="loanMode"><option value="new">Nová hypotéka</option><option value="existing">Existujúca hypotéka</option></select></label><div id="existingFields" hidden><label>Zostávajúce mesiace navyše (0–11) <input id="remainingExtra" type="number" min="0" max="11" value="0"></label><p class="note">Zadajte aktuálny zostatok a zostávajúcu splatnosť. Splátka sa vypočíta automaticky.</p></div><div class="section-grid" id="basic"></div>
       <details id="extra"><summary>Mimoriadne splátky</summary><div class="section-grid" id="extras"></div><p class="note">Jednorazová splátka sa započíta na začiatku úveru.</p></details>
-      <details id="refix"><summary>Refixácia úroku</summary><p><label><input type="checkbox" id="refixEnabled"> Zohľadniť zmenu úroku po fixácii</label></p><div class="section-grid" id="refixFields" hidden></div></details>
+      <details id="refix"><summary>Refixácia úroku</summary><p><label><input type="checkbox" id="refixEnabled"> Zohľadniť zmenu úroku po fixácii</label></p><div class="section-grid" id="refixFields" hidden></div><p id="fixDate" class="note"></p></details>
       <div class="freq-wrap">
         <span class="freq-lbl">Frekvencia mimoriadnej splátky (započítaná na pozadí)</span>
         <div class="seg" id="freqBtns" role="group" aria-label="Frekvencia mimoriadnej splátky">
@@ -178,7 +178,7 @@
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
-    <footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.1 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
+    <section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.2 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
   </div>
 
   <script>
@@ -187,9 +187,9 @@
       { key: "bonus", label: "Mimoriadna splátka (€)", min: 0, max: 5000, step: 50, val: 0 },
       { key: "oneTime", label: "Jednorazová mimoriadna splátka (€)", min: 0, max: 20000, step: 300, val: 0 },
       { key: "rate1", label: "Ročný úrok (%)", min: 0, max: 10, step: 0.1, val: 3.7 },
-      { key: "fixYears", label: "Koniec fixácie (rok)", min: 1, max: 15, step: 1, val: 3 },
+      { key: "fixMonths", label: "Zostáva do konca fixácie (mesiace)", min: 1, max: 180, step: 1, val: 36 },
       { key: "rate2", label: "Nový úrok po fixácii (%)", min: 0, max: 10, step: 0.1, val: 4.0 },
-      { key: "years", label: "Doba splácania (roky)", min: 1, max: 40, step: 1, val: 30 }
+      { key: "years", label: "Doba splácania (roky)", min: 0, max: 40, step: 1, val: 30 }
     ];
 
     const freqLabels = {
@@ -232,11 +232,11 @@
     document.getElementById("extra").append(freqWrapEl);
     const refixToggle = document.getElementById("refixEnabled");
     const refixFields = document.getElementById("refixFields");
-    function syncRefix(){refixFields.style.display=state.refixEnabled?"grid":"none";refixToggle.checked=state.refixEnabled;}
+    function syncRefix(){refixFields.hidden=!state.refixEnabled;refixFields.style.display=state.refixEnabled?"grid":"none";refixToggle.checked=state.refixEnabled;}
     refixToggle.addEventListener("change",()=>{state.refixEnabled=refixToggle.checked;syncRefix();render();});
     cfg.forEach(c => {
       const div=document.createElement("div");div.className="ctrl";
-      const step=c.key.includes("rate")?0.01:c.key==="years"||c.key==="fixYears"?1:1;
+      const step=c.key.includes("rate")?0.01:c.key==="years"||c.key==="fixMonths"?1:1;
       div.innerHTML=`<label for="v_${c.key}">${c.label}</label><input type="number" id="v_${c.key}" min="${c.min}" max="${c.max}" step="${step}" value="${c.val}"><input aria-label="${c.label}" type="range" id="r_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">`;
       const group=["initial","rate1","years"].includes(c.key)?"basic":["bonus","oneTime"].includes(c.key)?"extras":"refixFields";
       document.getElementById(group).append(div);
@@ -247,7 +247,7 @@
       num.addEventListener("change",()=>{update(num.value===""?state[c.key]:Math.round(Number(num.value)/step)*step);num.value=state[c.key];});
     });
     syncRefix();
-    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
+    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});document.getElementById("loanMode").value="new";document.getElementById("remainingExtra").value=0;state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
 
     document.querySelectorAll("#freqBtns button").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -267,9 +267,12 @@
       });
     });
 
+    function totalTerm(){return Math.max(1,Math.min(480,state.years*12+(document.getElementById('loanMode').value==='existing'?Math.max(0,Math.min(11,Math.floor(Number(document.getElementById('remainingExtra').value)||0))):0)));}
+    function syncTerm(){const existing=document.getElementById('loanMode').value==='existing';document.getElementById('existingFields').hidden=!existing;document.querySelector('label[for="v_initial"]').textContent=existing?'Aktuálny zostatok istiny (€)':'Výška úveru (€)';document.querySelector('label[for="v_years"]').textContent=existing?'Zostávajúca splatnosť (celé roky)':'Doba splácania (roky)';const max=Math.max(1,Math.min(180,totalTerm()-1));state.fixMonths=Math.min(max,state.fixMonths);for(const id of ['v_fixMonths','r_fixMonths']){const el=document.getElementById(id);el.max=max;el.value=state.fixMonths;}const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+state.fixMonths);document.getElementById('fixDate').textContent=state.refixEnabled&&totalTerm()>1?'Predpokladaná refixácia: '+d.toLocaleDateString('sk-SK',{month:'long',year:'numeric'})+' (po '+state.fixMonths+' splátkach)':'';}
+    document.getElementById('loanMode').addEventListener('change',render);document.getElementById('remainingExtra').addEventListener('input',render);
     function simulate(withBonus) {
-      const totalMonths = state.years * 12;
-      const fixMonths = state.refixEnabled ? Math.min(totalMonths, state.fixYears * 12) : totalMonths;
+      const totalMonths = totalTerm();
+      const fixMonths = state.refixEnabled ? Math.min(totalMonths, state.fixMonths) : totalMonths;
       const basePmtInitial = calcAnnuity(state.initial, state.rate1, totalMonths);
 
       const oneTimeApplied = withBonus ? Math.min(state.initial, state.oneTime) : 0;
@@ -410,10 +413,10 @@
       const crossText = activeSplit.crossoverYear ? `${activeSplit.crossoverYear}. rok` : "od začiatku / neuplatní sa";
       const payoffText = bonus.payoffMonth !== null
         ? `${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
-        : `${state.years} r.`;
+        : `${totalTerm()} mes.`;
       return [
-        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
-        state.refixEnabled && state.fixYears < state.years ? `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}` : "Bez refixácie",
+        `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${totalTerm()} mes., anuita ${fmt(base.basePmtInitial)})`,
+        state.refixEnabled && state.fixMonths < totalTerm() ? `Po refixácii (${state.fixMonths} mes., ${state.rate2} %): ${fmt(base.refixBasePmt)}` : "Bez refixácie",
         `Mimoriadna splátka: ${state.bonus} € (${freqLabels[state.bonusFreq]}), jednorazovo ${state.oneTime} €`,
         `Bod zlomu štandardnej splátky (${state.splitMode === "bonus" ? "s mimoriadnymi splátkami v pozadí" : "bez mimoriadnych splátok"}): ${crossText}`,
         `Orientačné doplatenie s mimoriadnymi splátkami: ${payoffText}`,
@@ -630,14 +633,16 @@
     let lastSim = null;
 
     function render() {
+      syncTerm();
       const base = simulate(false);
       const bonus = simulate(true);
       lastSim = { base, bonus };
       updateVisuals(base, bonus);
+      compareOffers();
       const saved = Math.max(0, base.interest - bonus.interest);
 
       pmtMainEl.textContent = fmt(base.basePmtInitial);
-      pmtRefixEl.textContent = state.refixEnabled && state.fixYears < state.years
+      pmtRefixEl.textContent = state.refixEnabled && state.fixMonths < totalTerm()
         ? `${fmt(base.refixBasePmt)} (${state.rate2} %)`
         : "Bez refixácie";
       pmtBonusLabelEl.textContent = `S mimoriadnou splátkou (${freqLabels[state.bonusFreq]})`;
@@ -647,25 +652,25 @@
         <div class="kpi"><div class="lbl">Preplatenie bez mimoriadnych splátok</div><div class="val warn">${fmt(base.interest)}</div></div>
         <div class="kpi"><div class="lbl">Celkom zaplatíte s mimoriadnymi splátkami</div><div class="val">${fmt(state.initial+bonus.interest)}</div></div>
         <div class="kpi"><div class="lbl">Úspora na úrokoch</div><div class="val good">${fmt(saved)}</div></div>
-        <div class="kpi"><div class="lbl">Skoršie splatenie</div><div class="val good">${Math.floor(Math.max(0,(base.payoffMonth ?? state.years*12)-(bonus.payoffMonth ?? state.years*12))/12)} r. ${Math.max(0,(base.payoffMonth ?? state.years*12)-(bonus.payoffMonth ?? state.years*12))%12} mes.</div></div>
+        <div class="kpi"><div class="lbl">Skoršie splatenie</div><div class="val good">${Math.floor(Math.max(0,(base.payoffMonth ?? totalTerm())-(bonus.payoffMonth ?? totalTerm()))/12)} r. ${Math.max(0,(base.payoffMonth ?? totalTerm())-(bonus.payoffMonth ?? totalTerm()))%12} mes.</div></div>
       `;
 
       const payoffLabel = bonus.payoffMonth !== null
         ? `doplatenie s mimoriadnymi splátkami cca ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
-        : `doplatenie po ${state.years} r.`;
+        : `doplatenie po ${totalTerm()} mes.`;
       balanceSubEl.textContent = `Porovnanie s mimoriadnymi splátkami (${freqLabels[state.bonusFreq]}) · ${payoffLabel}.`;
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
       const bonusPoints = bonus.series.slice(0, bonus.activeYears + 1).map((val, idx) => ({ year: idx, val }));
       const maxBalance = Math.max(state.initial, ...base.series, ...bonus.series, 1);
-      const refixMarker = state.refixEnabled && state.fixYears < state.years ? state.fixYears : null;
+      const refixMarker = state.refixEnabled && state.fixMonths < totalTerm() ? state.fixMonths / 12 : null;
 
       const size1 = resizeCanvas(canvas, ctx);
       drawChart(ctx, size1.w, size1.h, {
         maxVal: maxBalance,
         yLabel: "Zostatok istiny",
         startYear: 0,
-        maxYears: state.years,
+        maxYears: Math.ceil(totalTerm()/12),
         refixYear: refixMarker,
         seriesList: [
           { points: basePoints, color: "#f59e0b" },
@@ -711,18 +716,18 @@
     function updateVisuals(base, bonus){
       const totalMax=Math.max(1,state.initial+base.interest,state.initial+bonus.interest);
       document.getElementById('costVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${fmt(state.initial+s.interest)}</strong></div><div class="bar-track"><span style="width:${100*state.initial/totalMax}%;background:#38bdf8"></span><span style="width:${100*s.interest/totalMax}%;background:#f59e0b"></span></div><span class="note">Úroky: ${fmt(s.interest)}</span></div>`).join('');
-      const months=s=>s.payoffMonth??state.years*12, duration=m=>`${Math.floor(m/12)} r. ${m%12} mes.`;
-      document.getElementById('timeVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${duration(months(s))}</strong></div><div class="timeline"><span style="width:${100*months(s)/(state.years*12)}%"></span></div></div>`).join('');
+      const months=s=>s.payoffMonth??totalTerm(), duration=m=>`${Math.floor(m/12)} r. ${m%12} mes.`;
+      document.getElementById('timeVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${duration(months(s))}</strong></div><div class="timeline"><span style="width:${100*months(s)/(totalTerm())}%"></span></div></div>`).join('');
       const rates=[...new Set([0, ...[-2,-1,0,1,2].map(d=>Math.round(Math.max(0,Math.min(10,state.rate1+d))*100)/100)])].sort((a,b)=>a-b);
-      const max=Math.max(1,...rates.map(r=>calcAnnuity(state.initial,r,state.years*12)));
-      document.getElementById('rateVisual').innerHTML=rates.map(r=>{const pay=calcAnnuity(state.initial,r,state.years*12);return `<div class="visual-row"><div class="visual-label"><span>${r.toLocaleString('sk-SK')} % ${r===state.rate1?'(aktuálny úrok)':''}</span><strong>${money2(pay)}</strong></div><div class="bar-track"><span style="width:${100*pay/max}%;background:${r===state.rate1?'#38bdf8':r>state.rate1?'#f59e0b':'#22c55e'}"></span></div></div>`}).join('');
+      const max=Math.max(1,...rates.map(r=>calcAnnuity(state.initial,r,totalTerm())));
+      document.getElementById('rateVisual').innerHTML=rates.map(r=>{const pay=calcAnnuity(state.initial,r,totalTerm());return `<div class="visual-row"><div class="visual-label"><span>${r.toLocaleString('sk-SK')} % ${r===state.rate1?'(aktuálny úrok)':''}</span><strong>${money2(pay)}</strong></div><div class="bar-track"><span style="width:${100*pay/max}%;background:${r===state.rate1?'#38bdf8':r>state.rate1?'#f59e0b':'#22c55e'}"></span></div></div>`}).join('');
       refreshReadouts();
     }
     function refreshReadouts(){
       if(!lastSim)return;
       for(const id of ['chart','splitChart']){
         const el=document.getElementById(id+'Year'), split=id==='splitChart', s=state.splitMode==='bonus'?lastSim.bonus:lastSim.base;
-        el.min=split?1:0;el.max=split?Math.max(1,s.activeYears):state.years;
+        el.min=split?1:0;el.max=split?Math.max(1,s.activeYears):Math.ceil(totalTerm()/12);
         const y=Number(el.value);document.getElementById(id+'YearLabel').textContent=y;
         const row=s.yearly[y-1];
         document.getElementById(id+'Readout').textContent=split?`Rok ${y}: istina zo štandardnej splátky ${money2(row?.bankPrincipalPaid??0)} · úroky ${money2(row?.interestPaid??0)}`:`Rok ${y}: bez mimoriadnych splátok ${money2(lastSim.base.series[y]??0)} · s mimoriadnymi splátkami ${money2(lastSim.bonus.series[y]??0)}`;
@@ -776,6 +781,9 @@
       downloadCsv(lastSim.base, lastSim.bonus);
     });
 
+    document.getElementById('offers').innerHTML=['A','B'].map((x,i)=>`<div class="ctrl"><h3>Ponuka ${x}</h3><label for="offer${x}">Ročný úrok (%)</label><input id="offer${x}" type="number" min="0" max="10" step="0.01" value="${i?4:3.7}"><label for="fee${x}">Jednorazové poplatky (€)</label><input id="fee${x}" type="number" min="0" max="20000" value="0"></div>`).join('');
+    function compareOffers(){const out=['A','B'].map(x=>{const r=Math.max(0,Math.min(10,Number(document.getElementById('offer'+x).value)||0)),f=Math.max(0,Math.min(20000,Number(document.getElementById('fee'+x).value)||0)),p=calcAnnuity(state.initial,r,totalTerm());return {x,p,total:p*totalTerm()+f,interest:p*totalTerm()-state.initial};});document.getElementById('offerResults').innerHTML=out.map(o=>`<div class="visual-row"><strong>Ponuka ${o.x}</strong> · Mesačne ${money2(o.p)} · Úroky ${money2(o.interest)} · Celkom vrátane poplatku ${money2(o.total)}</div>`).join('')+`<p>Rozdiel celkových nákladov: <strong>${money2(Math.abs(out[0].total-out[1].total))}</strong></p><p class="note">Nejde o výpočet RPMN. Budúce zmeny úrokov nie sú zahrnuté.</p>`;}
+    document.getElementById('offers').addEventListener('input',compareOffers);
     window.addEventListener("resize", render);
     render();
   </script>
