@@ -119,7 +119,7 @@
     </div>
 
     <div class="card grid" id="controls">
-      <h2>Základné parametre hypotéky</h2><label>Režim <select id="loanMode"><option value="new">Nová hypotéka</option><option value="existing">Existujúca hypotéka</option></select></label><div id="existingFields" hidden><label>Zostávajúce mesiace navyše (0–11) <input id="remainingExtra" type="number" min="0" max="11" value="0"></label><p class="note">Zadajte aktuálny zostatok a zostávajúcu splatnosť. Splátka sa vypočíta automaticky.</p></div><div class="section-grid" id="basic"></div>
+      <h2>Základné parametre hypotéky</h2><label>Režim <select id="loanMode"><option value="new">Nová hypotéka</option><option value="existing">Existujúca hypotéka</option></select></label><div id="existingFields" hidden><label>Zostávajúce mesiace navyše (0–11) <input id="remainingExtra" type="number" min="0" max="11" value="0"></label><p class="note">Zadajte aktuálny zostatok a zostávajúcu splatnosť. Voliteľne zadajte skutočnú bankovú splátku do refixácie.</p><label><input type="checkbox" id="manualEnabled"> Použiť skutočnú bankovú splátku do refixácie</label><label>Banková splátka bez poistenia (€) <input id="manualPmt" type="number" min="1" max="300000" step="0.01" value="600"></label><p class="note" id="manualNote"></p></div><div class="section-grid" id="basic"></div>
       <details id="extra"><summary>Mimoriadne splátky</summary><div class="section-grid" id="extras"></div><p class="note">Jednorazová splátka sa započíta na začiatku úveru.</p></details>
       <details id="refix"><summary>Refixácia úroku</summary><p><label><input type="checkbox" id="refixEnabled"> Zohľadniť zmenu úroku po fixácii</label></p><div class="section-grid" id="refixFields" hidden></div><p id="fixDate" class="note"></p></details>
       <div class="freq-wrap">
@@ -178,7 +178,7 @@
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
-    <section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.2 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
+    <section class="card" id="refixScenarios"><h2>Scenáre po refixácii</h2><p class="sub">Porovnanie budúcich splátok pri rovnakom zostatku a zostávajúcej splatnosti, bez mimoriadnych splátok.</p><div id="scenarioResults" aria-live="polite"></div></section><section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.3 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
   </div>
 
   <script>
@@ -247,7 +247,7 @@
       num.addEventListener("change",()=>{update(num.value===""?state[c.key]:Math.round(Number(num.value)/step)*step);num.value=state[c.key];});
     });
     syncRefix();
-    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});document.getElementById("loanMode").value="new";document.getElementById("remainingExtra").value=0;state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
+    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});document.getElementById("loanMode").value="new";document.getElementById("remainingExtra").value=0;document.getElementById("manualEnabled").checked=false;document.getElementById("manualPmt").value=600;state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
 
     document.querySelectorAll("#freqBtns button").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -273,7 +273,7 @@
     function simulate(withBonus) {
       const totalMonths = totalTerm();
       const fixMonths = state.refixEnabled ? Math.min(totalMonths, state.fixMonths) : totalMonths;
-      const basePmtInitial = calcAnnuity(state.initial, state.rate1, totalMonths);
+      const basePmtInitial = manualPayment() ?? calcAnnuity(state.initial, state.rate1, totalMonths);
 
       const oneTimeApplied = withBonus ? Math.min(state.initial, state.oneTime) : 0;
       let bal = Math.max(0, state.initial - oneTimeApplied);
@@ -286,6 +286,7 @@
       let r = state.rate1 / 100 / 12;
       let basePmt = basePmtInitial;
       let refixBasePmt = basePmtInitial;
+      let balanceAtFix = null;
 
       let yearInterest = 0;
       let yearPrincipal = 0;
@@ -297,8 +298,9 @@
 
       for (let m = 1; m <= totalMonths; m++) {
         if (m === fixMonths + 1) {
+          balanceAtFix = bal;
           r = state.rate2 / 100 / 12;
-          if (state.rate2 !== state.rate1) {
+          if (state.rate2 !== state.rate1 || manualPayment() !== null) {
             const remMonths = totalMonths - fixMonths;
             refixBasePmt = calcAnnuity(bal, state.rate2, remMonths);
             basePmt = refixBasePmt;
@@ -371,6 +373,7 @@
         activeYears,
         basePmtInitial,
         refixBasePmt,
+        balanceAtFix,
         oneTimeApplied,
         payoffMonth,
         crossoverYear: crossoverYearRow ? crossoverYearRow.year : null,
@@ -639,6 +642,7 @@
       lastSim = { base, bonus };
       updateVisuals(base, bonus);
       compareOffers();
+      renderScenarios(base);
       const saved = Math.max(0, base.interest - bonus.interest);
 
       pmtMainEl.textContent = fmt(base.basePmtInitial);
@@ -784,6 +788,21 @@
     document.getElementById('offers').innerHTML=['A','B'].map((x,i)=>`<div class="ctrl"><h3>Ponuka ${x}</h3><label for="offer${x}">Ročný úrok (%)</label><input id="offer${x}" type="number" min="0" max="10" step="0.01" value="${i?4:3.7}"><label for="fee${x}">Jednorazové poplatky (€)</label><input id="fee${x}" type="number" min="0" max="20000" value="0"></div>`).join('');
     function compareOffers(){const out=['A','B'].map(x=>{const r=Math.max(0,Math.min(10,Number(document.getElementById('offer'+x).value)||0)),f=Math.max(0,Math.min(20000,Number(document.getElementById('fee'+x).value)||0)),p=calcAnnuity(state.initial,r,totalTerm());return {x,p,total:p*totalTerm()+f,interest:p*totalTerm()-state.initial};});document.getElementById('offerResults').innerHTML=out.map(o=>`<div class="visual-row"><strong>Ponuka ${o.x}</strong> · Mesačne ${money2(o.p)} · Úroky ${money2(o.interest)} · Celkom vrátane poplatku ${money2(o.total)}</div>`).join('')+`<p>Rozdiel celkových nákladov: <strong>${money2(Math.abs(out[0].total-out[1].total))}</strong></p><p class="note">Nejde o výpočet RPMN. Budúce zmeny úrokov nie sú zahrnuté.</p>`;}
     document.getElementById('offers').addEventListener('input',compareOffers);
+    function manualPayment(){
+      const p=Number(document.getElementById('manualPmt').value);
+      return document.getElementById('loanMode').value==='existing' && state.refixEnabled && state.fixMonths<totalTerm() && document.getElementById('manualEnabled').checked && Number.isFinite(p) && p>=1 && p<=300000 ? p:null;
+    }
+    function renderScenarios(base){
+      const note=document.getElementById('manualNote');
+      note.textContent=manualPayment()!==null ? (manualPayment()<=state.initial*state.rate1/1200?'Pozor: splátka nepokrýva počiatočný úrok; istina môže rásť.':'Manuálna splátka platí do refixácie, potom sa prepočíta.') : 'Manuálna splátka je dostupná pri existujúcej hypotéke so zapnutou refixáciou a platnou sumou.';
+      const el=document.getElementById('scenarioResults');
+      if(base.balanceAtFix===null){el.textContent='Zapnite refixáciu v základných nastaveniach.';return;}
+      const rem=totalTerm()-state.fixMonths;
+      const rates=[...new Set([-2,-1,0,1,2].map(d=>Math.max(0,Math.min(10,Math.round((state.rate2+d)*100)/100))))];
+      el.innerHTML='<p>Zostatok pri refixácii: <strong>'+money2(base.balanceAtFix)+'</strong> · Zostávajúca splatnosť: '+rem+' mes.</p>'+rates.map(r=>{const p=calcAnnuity(base.balanceAtFix,r,rem),diff=p-base.basePmtInitial;return `<div class="visual-row"><strong>${r.toLocaleString('sk-SK')} %</strong> · Nová splátka ${money2(p)} · Zmena oproti dnešku ${diff>0?'+':''}${money2(diff)} · Budúce úroky ${money2(Math.max(0,p*rem-base.balanceAtFix))}</div>`;}).join('');
+    }
+    document.getElementById('manualEnabled').addEventListener('change',render);
+    document.getElementById('manualPmt').addEventListener('input',render);
     window.addEventListener("resize", render);
     render();
   </script>
