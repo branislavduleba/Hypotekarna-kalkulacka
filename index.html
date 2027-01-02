@@ -19,7 +19,7 @@
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
-    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 1200px; margin: 0 auto; display: grid; gap: 16px; }
     .card { background: var(--card); border-radius: 14px; padding: 18px; border: 1px solid rgba(255,255,255,.08); }
     .hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -79,7 +79,7 @@
     .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; }
     .good { color: var(--good); }
     .warn { color: var(--warn); }
-    canvas { width: 100%; height: 340px; background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
+    canvas { width: 100%; height: clamp(260px, 38vw, 340px); background: rgba(15,23,42,.55); border-radius: 10px; display: block; }
     .chart-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
     .chart-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .badge { font-size: .82rem; color: #bbf7d0; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.4); padding: 5px 10px; border-radius: 999px; font-weight: 600; }
@@ -87,16 +87,18 @@
     .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
     .vline { width: 14px; height: 2px; border-top: 2px dashed #e2e8f0; display: inline-block; margin-right: 6px; vertical-align: middle; }
     .vline-refix { width: 14px; height: 2px; border-top: 2px dotted #94a3b8; display: inline-block; margin-right: 6px; vertical-align: middle; }
+  
+    #controls {display:grid;grid-template-columns:1fr;gap:14px} .section-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px} details{border:1px solid #475569;border-radius:12px;padding:14px} summary{cursor:pointer;font-weight:700;color:var(--accent)} details .section-grid{margin-top:16px} .ctrl input[type=number]{width:100%;background:var(--bg);color:var(--text);border:1px solid #64748b;border-radius:8px;padding:10px;font-size:1rem;margin:4px 0 8px} .ctrl label{font-size:.95rem} .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .kpi .val{font-size:1.45rem} a{color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:3px} .note{font-size:.85rem;color:var(--muted)} @media(max-width:700px){body{padding:10px}.card{padding:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pmt-banner{padding:12px}.actions .btn{flex:1}.kpi .val{font-size:1.15rem}} @media(max-width:350px){.kpis{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card hdr">
       <div>
-        <h1>Simulácia splácania hypotéky + refixácia</h1>
-        <p class="sub">Offline zdieľateľný súbor — anuitnú splátku počíta automaticky z úveru, úroku a doby.</p>
+        <h1>Hypotekárna kalkulačka</h1>
+        <p class="sub">Zistite výšku splátky, cenu hypotéky a možnosti skoršieho splatenia.</p>
       </div>
-      <div class="actions">
+      <div class="actions"><button class="btn secondary" id="reset" type="button">Obnoviť hodnoty</button>
         <button class="btn secondary" id="shareSummary" type="button">Zdieľať</button>
         <button class="btn secondary" id="copySummary" type="button">Kopírovať zhrnutie</button>
         <button class="btn" id="exportCsv" type="button">Stiahnuť ročný prehľad (CSV)</button>
@@ -110,14 +112,17 @@
       </div>
       <div class="pmt-meta">
         <div class="pmt-chip"><span>Po refixácii</span><strong id="pmtRefix">—</strong></div>
-        <div class="pmt-chip"><span id="pmtBonusLabel">S bonusom</span><strong id="pmtWithBonus">—</strong></div>
+        <div class="pmt-chip"><span id="pmtBonusLabel">S mimoriadnou splátkou</span><strong id="pmtWithBonus">—</strong></div>
       </div>
     </div>
 
     <div class="card grid" id="controls">
+      <h2>Základné parametre hypotéky</h2><div class="section-grid" id="basic"></div>
+      <details id="extra"><summary>Mimoriadne splátky</summary><div class="section-grid" id="extras"></div><p class="note">Jednorazová splátka sa započíta na začiatku úveru.</p></details>
+      <details id="refix"><summary>Refixácia úroku</summary><p><label><input type="checkbox" id="refixEnabled"> Zohľadniť zmenu úroku po fixácii</label></p><div class="section-grid" id="refixFields" hidden></div></details>
       <div class="freq-wrap">
-        <span class="freq-lbl">Frekvencia bonusovej splátky (započítaná na pozadí)</span>
-        <div class="seg" id="freqBtns" role="group" aria-label="Frekvencia bonusovej splátky">
+        <span class="freq-lbl">Frekvencia mimoriadnej splátky (započítaná na pozadí)</span>
+        <div class="seg" id="freqBtns" role="group" aria-label="Frekvencia mimoriadnej splátky">
           <button type="button" data-freq="1" class="active">Každý mesiac</button>
           <button type="button" data-freq="2">Každý 2. mesiac</button>
           <button type="button" data-freq="3">Každý 3. mesiac</button>
@@ -133,13 +138,13 @@
       <div class="chart-hdr">
         <div>
           <h2>Dĺžka splácania (zostatok istiny)</h2>
-          <p class="sub" id="balanceSub">Porovnanie vývoja zostatku s bonusmi a bez bonusov.</p>
+          <p class="sub" id="balanceSub">Porovnanie vývoja zostatku s mimoriadnymi splátkami a bez bonusov.</p>
         </div>
       </div>
       <canvas id="chart" width="900" height="340"></canvas>
       <div class="legend">
-        <span><i class="dot" style="background:#f59e0b"></i>Zostatok bez bonusu</span>
-        <span><i class="dot" style="background:#38bdf8"></i>Zostatok s bonusmi</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Zostatok bez mimoriadnych splátok</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Zostatok s mimoriadnymi splátkami</span>
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
@@ -152,8 +157,8 @@
         </div>
         <div class="chart-tools">
           <div class="seg" id="splitModeBtns" role="group" aria-label="Režim rozkladu splátky">
-            <button type="button" data-mode="bonus" class="active">S bonusmi (v pozadí)</button>
-            <button type="button" data-mode="base">Bez bonusu</button>
+            <button type="button" data-mode="bonus" class="active">S mimoriadnymi splátkami (v pozadí)</button>
+            <button type="button" data-mode="base">Bez mimoriadnych splátok</button>
           </div>
           <span class="badge" id="crossoverBadge">Bod zlomu: —</span>
         </div>
@@ -166,17 +171,18 @@
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
+    <footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.0 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
   </div>
 
   <script>
     const cfg = [
-      { key: "initial", label: "Výška úveru (€)", min: 20000, max: 200000, step: 500, val: 87500 },
-      { key: "bonus", label: "Bonusová splátka (€)", min: 0, max: 1500, step: 50, val: 300 },
-      { key: "oneTime", label: "Jednorazový bonus (€)", min: 0, max: 20000, step: 300, val: 0 },
-      { key: "rate1", label: "Úrok počas fixácie (%)", min: 0, max: 8, step: 0.1, val: 3.7 },
+      { key: "initial", label: "Výška úveru (€)", min: 5000, max: 300000, step: 1000, val: 150000 },
+      { key: "bonus", label: "Mimoriadna splátka (€)", min: 0, max: 5000, step: 50, val: 0 },
+      { key: "oneTime", label: "Jednorazová mimoriadna splátka (€)", min: 0, max: 20000, step: 300, val: 0 },
+      { key: "rate1", label: "Ročný úrok (%)", min: 0, max: 10, step: 0.1, val: 3.7 },
       { key: "fixYears", label: "Koniec fixácie (rok)", min: 1, max: 15, step: 1, val: 3 },
       { key: "rate2", label: "Nový úrok po fixácii (%)", min: 0, max: 10, step: 0.1, val: 4.0 },
-      { key: "years", label: "Horizont (roky)", min: 5, max: 30, step: 1, val: 25 }
+      { key: "years", label: "Doba splácania (roky)", min: 1, max: 40, step: 1, val: 30 }
     ];
 
     const freqLabels = {
@@ -189,7 +195,7 @@
 
     const state = {
       ...Object.fromEntries(cfg.map(c => [c.key, c.val])),
-      bonusFreq: 1,
+      refixEnabled: false, bonusFreq: 1,
       splitMode: "bonus"
     };
 
@@ -216,18 +222,25 @@
       return principal * (r / (1 - Math.pow(1 + r, -n)));
     }
 
+    document.getElementById("extra").append(freqWrapEl);
+    const refixToggle = document.getElementById("refixEnabled");
+    const refixFields = document.getElementById("refixFields");
+    function syncRefix(){refixFields.style.display=state.refixEnabled?"grid":"none";refixToggle.checked=state.refixEnabled;}
+    refixToggle.addEventListener("change",()=>{state.refixEnabled=refixToggle.checked;syncRefix();render();});
     cfg.forEach(c => {
-      const div = document.createElement("div");
-      div.className = "ctrl";
-      div.innerHTML = `<label><span>${c.label}</span><strong id="v_${c.key}">${c.val}</strong></label>
-        <input type="range" id="r_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">`;
-      controlsEl.insertBefore(div, freqWrapEl);
-      div.querySelector("input").addEventListener("input", e => {
-        state[c.key] = parseFloat(e.target.value);
-        document.getElementById("v_" + c.key).textContent = state[c.key];
-        render();
-      });
+      const div=document.createElement("div");div.className="ctrl";
+      const step=c.key.includes("rate")?0.01:c.key==="years"||c.key==="fixYears"?1:1;
+      div.innerHTML=`<label for="v_${c.key}">${c.label}</label><input type="number" id="v_${c.key}" min="${c.min}" max="${c.max}" step="${step}" value="${c.val}"><input aria-label="${c.label}" type="range" id="r_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">`;
+      const group=["initial","rate1","years"].includes(c.key)?"basic":["bonus","oneTime"].includes(c.key)?"extras":"refixFields";
+      document.getElementById(group).append(div);
+      const num=div.querySelector("input[type=number]"),range=div.querySelector("input[type=range]");
+      function update(v){state[c.key]=Math.min(c.max,Math.max(c.min,v));range.value=state[c.key];render();}
+      range.addEventListener("input",()=>{update(Number(range.value));num.value=state[c.key];});
+      num.addEventListener("input",()=>{if(num.value!==""&&num.validity.valid)update(Number(num.value));});
+      num.addEventListener("change",()=>{update(num.value===""?state[c.key]:Math.round(Number(num.value)/step)*step);num.value=state[c.key];});
     });
+    syncRefix();
+    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
 
     document.querySelectorAll("#freqBtns button").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -249,7 +262,7 @@
 
     function simulate(withBonus) {
       const totalMonths = state.years * 12;
-      const fixMonths = Math.min(totalMonths, state.fixYears * 12);
+      const fixMonths = state.refixEnabled ? Math.min(totalMonths, state.fixYears * 12) : totalMonths;
       const basePmtInitial = calcAnnuity(state.initial, state.rate1, totalMonths);
 
       const oneTimeApplied = withBonus ? Math.min(state.initial, state.oneTime) : 0;
@@ -377,7 +390,7 @@
 
     function formatCrossoverText(sim, modeLabel) {
       if (!sim.crossoverYear) {
-        return `${modeLabel}: počas celého horizontu už istina zo štandardnej splátky prevažuje alebo je úrok 0 €.`;
+        return `${modeLabel}: v ročnom prehľade nebol zaznamenaný bod zlomu.`;
       }
       const approxYearFromMonth = sim.crossoverMonth ? Math.ceil(sim.crossoverMonth / 12) : sim.crossoverYear;
       const monthNote = sim.crossoverMonth ? ` (mesačne od ${sim.crossoverMonth}. mesiaca · ~${approxYearFromMonth}. r.)` : "";
@@ -393,14 +406,14 @@
         : `${state.years} r.`;
       return [
         `Hypotéka: ${state.initial.toLocaleString("sk-SK")} € (${state.years} r., anuita ${fmt(base.basePmtInitial)})`,
-        `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}`,
-        `Bonus: ${state.bonus} € (${freqLabels[state.bonusFreq]}), jednorazovo ${state.oneTime} €`,
-        `Bod zlomu štandardnej splátky (${state.splitMode === "bonus" ? "s bonusmi v pozadí" : "bez bonusu"}): ${crossText}`,
-        `Orientačné doplatenie s bonusmi: ${payoffText}`,
-        `Preplatenie bez bonusu: ${fmt(base.interest)}`,
-        `Preplatenie s bonusmi: ${fmt(bonus.interest)}`,
+        state.refixEnabled && state.fixYears < state.years ? `Po refixácii (${state.fixYears}. r., ${state.rate2} %): ${fmt(base.refixBasePmt)}` : "Bez refixácie",
+        `Mimoriadna splátka: ${state.bonus} € (${freqLabels[state.bonusFreq]}), jednorazovo ${state.oneTime} €`,
+        `Bod zlomu štandardnej splátky (${state.splitMode === "bonus" ? "s mimoriadnymi splátkami v pozadí" : "bez mimoriadnych splátok"}): ${crossText}`,
+        `Orientačné doplatenie s mimoriadnymi splátkami: ${payoffText}`,
+        `Preplatenie bez mimoriadnych splátok: ${fmt(base.interest)}`,
+        `Preplatenie s mimoriadnymi splátkami: ${fmt(bonus.interest)}`,
         `Úspora na úrokoch: ${fmt(saved)}`,
-        `Zostatok s bonusmi: ${fmt(bonus.bal)}`
+        `Zostatok s mimoriadnymi splátkami: ${fmt(bonus.bal)}`
       ].join("\n");
     }
 
@@ -434,16 +447,16 @@
     function downloadCsv(base, bonus) {
       const headers = [
         "Rok",
-        "Istina bez bonusu (EUR)",
-        "Uroky bez bonusu (EUR)",
-        "Kumulativne uroky bez bonusu (EUR)",
-        "Zostatok bez bonusu (EUR)",
-        "Istina celkom s bonusmi (EUR)",
-        "Standardna istina s bonusmi (EUR)",
+        "Istina bez mimoriadnych splátok (EUR)",
+        "Uroky bez mimoriadnych splátok (EUR)",
+        "Kumulativne uroky bez mimoriadnych splátok (EUR)",
+        "Zostatok bez mimoriadnych splátok (EUR)",
+        "Istina celkom s mimoriadnymi splátkami (EUR)",
+        "Standardna istina s mimoriadnymi splátkami (EUR)",
         "Jednorazovy bonus (EUR)",
-        "Uroky s bonusmi (EUR)",
-        "Kumulativne uroky s bonusmi (EUR)",
-        "Zostatok s bonusmi (EUR)"
+        "Uroky s mimoriadnymi splátkami (EUR)",
+        "Kumulativne uroky s mimoriadnymi splátkami (EUR)",
+        "Zostatok s mimoriadnymi splátkami (EUR)"
       ];
 
       const rows = base.yearly.map((bRow, i) => {
@@ -478,7 +491,7 @@
     function resizeCanvas(targetCanvas, targetCtx) {
       const rect = targetCanvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      const cssW = Math.max(300, Math.round(rect.width || 900));
+      const cssW = Math.max(200, Math.round(rect.width || 900));
       const cssH = Math.max(240, Math.round(rect.height || 340));
       if (targetCanvas.width !== cssW * dpr || targetCanvas.height !== cssH * dpr) {
         targetCanvas.width = cssW * dpr;
@@ -504,7 +517,7 @@
 
       const ySteps = 4;
       for (let i = 0; i <= ySteps; i++) {
-        const val = step * i;
+        const val = safeMax * i / ySteps;
         const y = top + plotH - (val / safeMax) * plotH;
 
         targetCtx.strokeStyle = i === 0 ? "rgba(148,163,184,.45)" : "rgba(148,163,184,.16)";
@@ -616,28 +629,28 @@
       const saved = Math.max(0, base.interest - bonus.interest);
 
       pmtMainEl.textContent = fmt(base.basePmtInitial);
-      pmtRefixEl.textContent = state.fixYears < state.years
+      pmtRefixEl.textContent = state.refixEnabled && state.fixYears < state.years
         ? `${fmt(base.refixBasePmt)} (${state.rate2} %)`
         : "Bez refixácie";
-      pmtBonusLabelEl.textContent = `S bonusom (${freqLabels[state.bonusFreq]})`;
+      pmtBonusLabelEl.textContent = `S mimoriadnou splátkou (${freqLabels[state.bonusFreq]})`;
       pmtWithBonusEl.textContent = fmt(base.basePmtInitial + state.bonus);
 
       kpisEl.innerHTML = `
-        <div class="kpi"><div class="lbl">Preplatenie bez bonusu</div><div class="val warn">${fmt(base.interest)}</div></div>
-        <div class="kpi"><div class="lbl">Preplatenie s bonusmi</div><div class="val">${fmt(bonus.interest)}</div></div>
+        <div class="kpi"><div class="lbl">Preplatenie bez mimoriadnych splátok</div><div class="val warn">${fmt(base.interest)}</div></div>
+        <div class="kpi"><div class="lbl">Celkom zaplatíte s mimoriadnymi splátkami</div><div class="val">${fmt(state.initial+bonus.interest)}</div></div>
         <div class="kpi"><div class="lbl">Úspora na úrokoch</div><div class="val good">${fmt(saved)}</div></div>
-        <div class="kpi"><div class="lbl">Zostatok s bonusmi</div><div class="val">${fmt(bonus.bal)}</div></div>
+        <div class="kpi"><div class="lbl">Skoršie splatenie</div><div class="val good">${Math.floor(Math.max(0,(base.payoffMonth ?? state.years*12)-(bonus.payoffMonth ?? state.years*12))/12)} r. ${Math.max(0,(base.payoffMonth ?? state.years*12)-(bonus.payoffMonth ?? state.years*12))%12} mes.</div></div>
       `;
 
       const payoffLabel = bonus.payoffMonth !== null
-        ? `doplatenie s bonusmi cca ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
+        ? `doplatenie s mimoriadnymi splátkami cca ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
         : `doplatenie po ${state.years} r.`;
-      balanceSubEl.textContent = `Porovnanie s bonusmi (${freqLabels[state.bonusFreq]}) · ${payoffLabel}.`;
+      balanceSubEl.textContent = `Porovnanie s mimoriadnymi splátkami (${freqLabels[state.bonusFreq]}) · ${payoffLabel}.`;
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
       const bonusPoints = bonus.series.slice(0, bonus.activeYears + 1).map((val, idx) => ({ year: idx, val }));
       const maxBalance = Math.max(state.initial, ...base.series, ...bonus.series, 1);
-      const refixMarker = state.fixYears < state.years ? state.fixYears : null;
+      const refixMarker = state.refixEnabled && state.fixYears < state.years ? state.fixYears : null;
 
       const size1 = resizeCanvas(canvas, ctx);
       drawChart(ctx, size1.w, size1.h, {
@@ -653,7 +666,7 @@
       });
 
       const splitSim = state.splitMode === "bonus" ? bonus : base;
-      const modeLabel = state.splitMode === "bonus" ? "S bonusmi (v pozadí)" : "Bez bonusu";
+      const modeLabel = state.splitMode === "bonus" ? "S mimoriadnymi splátkami (v pozadí)" : "Bez mimoriadnych splátok";
       const rowsForChart = splitSim.activeRows.length ? splitSim.activeRows : splitSim.yearly;
       const splitMaxYears = Math.max(1, splitSim.activeYears);
 
