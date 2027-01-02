@@ -178,7 +178,7 @@
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
-    <section class="card" id="refixScenarios"><h2>Scenáre po refixácii</h2><p class="sub">Porovnanie budúcich splátok pri rovnakom zostatku a zostávajúcej splatnosti, bez mimoriadnych splátok.</p><div id="scenarioResults" aria-live="polite"></div></section><section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.3 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
+    <section class="card" id="refixScenarios"><h2>Scenáre po refixácii</h2><p class="sub">Porovnanie budúcich splátok pri rovnakom zostatku a zostávajúcej splatnosti, bez mimoriadnych splátok.</p><div id="scenarioResults" aria-live="polite"></div></section><section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><section class="card" id="schedule"><h2>Splátkový kalendár</h2><p class="sub">Prehľad od začiatku simulácie. Jednorazová mimoriadna splátka je uvedená samostatne v období 0.</p><div class="section-grid"><label>Obdobie <select id="schedulePeriod"><option value="year">Ročne</option><option value="month">Mesačne</option></select></label><label>Scenár <select id="scheduleMode"><option value="bonus">S mimoriadnymi splátkami</option><option value="base">Bez mimoriadnych splátok</option></select></label></div><button class="btn" id="scheduleExport" type="button">Stiahnuť zobrazený kalendár (CSV)</button><div style="overflow:auto;max-height:520px;margin-top:12px"><table style="width:100%;border-collapse:collapse;white-space:nowrap;text-align:right"><thead id="scheduleHead"></thead><tbody id="scheduleBody"></tbody></table></div></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.4 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
   </div>
 
   <script>
@@ -282,6 +282,7 @@
       let cumInterest = 0;
       const series = [bal];
       const yearly = [];
+      const monthly = [];
 
       let r = state.rate1 / 100 / 12;
       let basePmt = basePmtInitial;
@@ -333,6 +334,7 @@
           firstStandardCrossoverMonth = m;
         }
 
+        monthly.push({month:m, bank:bankPay, extra:pay-bankPay, principal:prevBal-bal, interest:intr, balance:bal, oneTime:0});
         interest += intr;
         cumInterest += intr;
         yearInterest += intr;
@@ -369,6 +371,7 @@
         interest,
         series,
         yearly,
+        monthly,
         activeRows,
         activeYears,
         basePmtInitial,
@@ -643,6 +646,7 @@
       updateVisuals(base, bonus);
       compareOffers();
       renderScenarios(base);
+      renderSchedule();
       const saved = Math.max(0, base.interest - bonus.interest);
 
       pmtMainEl.textContent = fmt(base.basePmtInitial);
@@ -722,7 +726,7 @@
       document.getElementById('costVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${fmt(state.initial+s.interest)}</strong></div><div class="bar-track"><span style="width:${100*state.initial/totalMax}%;background:#38bdf8"></span><span style="width:${100*s.interest/totalMax}%;background:#f59e0b"></span></div><span class="note">Úroky: ${fmt(s.interest)}</span></div>`).join('');
       const months=s=>s.payoffMonth??totalTerm(), duration=m=>`${Math.floor(m/12)} r. ${m%12} mes.`;
       document.getElementById('timeVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${duration(months(s))}</strong></div><div class="timeline"><span style="width:${100*months(s)/(totalTerm())}%"></span></div></div>`).join('');
-      const rates=[...new Set([0, ...[-2,-1,0,1,2].map(d=>Math.round(Math.max(0,Math.min(10,state.rate1+d))*100)/100)])].sort((a,b)=>a-b);
+      const rates=[...new Set([-0.6,-0.3,0,0.3,0.6].map(d=>Math.round(Math.max(0,Math.min(10,state.rate1+d))*100)/100))].sort((a,b)=>a-b);
       const max=Math.max(1,...rates.map(r=>calcAnnuity(state.initial,r,totalTerm())));
       document.getElementById('rateVisual').innerHTML=rates.map(r=>{const pay=calcAnnuity(state.initial,r,totalTerm());return `<div class="visual-row"><div class="visual-label"><span>${r.toLocaleString('sk-SK')} % ${r===state.rate1?'(aktuálny úrok)':''}</span><strong>${money2(pay)}</strong></div><div class="bar-track"><span style="width:${100*pay/max}%;background:${r===state.rate1?'#38bdf8':r>state.rate1?'#f59e0b':'#22c55e'}"></span></div></div>`}).join('');
       refreshReadouts();
@@ -798,11 +802,38 @@
       const el=document.getElementById('scenarioResults');
       if(base.balanceAtFix===null){el.textContent='Zapnite refixáciu v základných nastaveniach.';return;}
       const rem=totalTerm()-state.fixMonths;
-      const rates=[...new Set([-2,-1,0,1,2].map(d=>Math.max(0,Math.min(10,Math.round((state.rate2+d)*100)/100))))];
+      const rates=[...new Set([-0.6,-0.3,0,0.3,0.6].map(d=>Math.max(0,Math.min(10,Math.round((state.rate2+d)*100)/100))))];
       el.innerHTML='<p>Zostatok pri refixácii: <strong>'+money2(base.balanceAtFix)+'</strong> · Zostávajúca splatnosť: '+rem+' mes.</p>'+rates.map(r=>{const p=calcAnnuity(base.balanceAtFix,r,rem),diff=p-base.basePmtInitial;return `<div class="visual-row"><strong>${r.toLocaleString('sk-SK')} %</strong> · Nová splátka ${money2(p)} · Zmena oproti dnešku ${diff>0?'+':''}${money2(diff)} · Budúce úroky ${money2(Math.max(0,p*rem-base.balanceAtFix))}</div>`;}).join('');
     }
     document.getElementById('manualEnabled').addEventListener('change',render);
     document.getElementById('manualPmt').addEventListener('input',render);
+
+    const scheduleHeaders=['Obdobie','Bankové splátky','Mimoriadne splátky','Splatená istina (netto)','Úroky','Zostatok'];
+    function scheduleRows(){
+      if(!lastSim)return [];
+      const sim=lastSim[document.getElementById('scheduleMode').value];
+      const rows=[];
+      if(sim.oneTimeApplied>0)rows.push([0,0,sim.oneTimeApplied,sim.oneTimeApplied,0,state.initial-sim.oneTimeApplied]);
+      const monthly=document.getElementById('schedulePeriod').value==='month';
+      for(const m of sim.monthly){
+        if(sim.payoffMonth!==null && m.month>sim.payoffMonth)break;
+        const period=monthly?m.month:Math.ceil(m.month/12);
+        let row=rows[rows.length-1];
+        if(!row||row[0]!==period){row=[period,0,0,0,0,0];rows.push(row);}
+        row[1]+=m.bank;row[2]+=m.extra;row[3]+=m.principal;row[4]+=m.interest;row[5]=m.balance;
+      }
+      return rows;
+    }
+    function renderSchedule(){
+      const cell='padding:8px 12px;border-bottom:1px solid #334155;';
+      document.getElementById('scheduleHead').innerHTML='<tr>'+scheduleHeaders.map(h=>`<th scope="col" style="${cell}position:sticky;top:0;background:#1e293b">${h}</th>`).join('')+'</tr>';
+      document.getElementById('scheduleBody').innerHTML=scheduleRows().map(row=>'<tr>'+row.map((v,i)=>`<td style="${cell}">${i?money2(v):v}</td>`).join('')+'</tr>').join('');
+    }
+    for(const id of ['scheduleMode','schedulePeriod'])document.getElementById(id).addEventListener('change',renderSchedule);
+    document.getElementById('scheduleExport').addEventListener('click',()=>{
+      const csv='\uFEFF'+[scheduleHeaders.join(';'),...scheduleRows().map(row=>row.map((v,i)=>i?fmtCsvNum(v):v).join(';'))].join('\n');
+      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='hypoteka-splatkovy-kalendar.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
     window.addEventListener("resize", render);
     render();
   </script>
