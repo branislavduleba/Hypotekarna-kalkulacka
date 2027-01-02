@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="sk">
 <head>
+<meta name="description" content="Hypotekárna kalkulačka: splátky, refixácia, mimoriadne splátky a splátkový kalendár."><meta property="og:title" content="Hypotekárna kalkulačka"><meta property="og:description" content="Simulujte novú alebo existujúcu hypotéku.">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hypotekárna kalkulačka</title>
@@ -91,7 +92,7 @@
     #controls {display:grid;grid-template-columns:1fr;gap:14px} .section-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px} details{border:1px solid #475569;border-radius:12px;padding:14px} summary{cursor:pointer;font-weight:700;color:var(--accent)} details .section-grid{margin-top:16px} .ctrl input[type=number]{width:100%;background:var(--bg);color:var(--text);border:1px solid #64748b;border-radius:8px;padding:10px;font-size:1rem;margin:4px 0 8px} .ctrl label{font-size:.95rem} .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .kpi .val{font-size:1.45rem} a{color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:3px} .note{font-size:.85rem;color:var(--muted)} @media(max-width:700px){body{padding:10px}.card{padding:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pmt-banner{padding:12px}.actions .btn{flex:1}.kpi .val{font-size:1.15rem}} @media(max-width:350px){.kpis{grid-template-columns:1fr}}
   
     .visual-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.visual-grid>div{min-width:0}.bar-track{display:flex;height:24px;background:var(--bg);border-radius:7px;overflow:hidden;margin:8px 0}.bar-track span{display:block;height:100%}.visual-row{margin:14px 0}.visual-label{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.timeline{position:relative;height:12px;background:#475569;border-radius:8px;margin:18px 0}.timeline span{display:block;height:100%;background:var(--good);border-radius:8px}.chart-readout{padding:10px;background:var(--bg);border-radius:8px;margin-top:8px;min-height:44px;font-size:.9rem}.year-control{display:flex;align-items:center;gap:10px;margin-top:10px}.year-control input{flex:1;min-width:0}.visual-grid h2{margin-bottom:10px}@media(max-width:700px){.visual-grid{grid-template-columns:1fr}}
-  </style>
+   .academy-term {border-bottom:1px solid #334155;padding:12px 0;} .academy-term summary {cursor:pointer;font-weight:700;color:#38bdf8;} .academy-term p {line-height:1.6;} #academy input,#academy select {width:100%;padding:10px;border:1px solid #475569;border-radius:8px;background:#0f172a;color:#f8fafc;} #academy a {color:#38bdf8;} #academy {scroll-margin-top:16px;} input[type=number],input[type=date],input[type=search],select{background:#0f172a;color:#f8fafc;border:1px solid #64748b;border-radius:7px;padding:8px;max-width:100%;color-scheme:dark} .term-fields{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.term-fields label{display:grid;gap:5px}.term-fields input[type=number]{width:100px} [hidden]{display:none!important} :focus-visible{outline:2px solid #38bdf8;outline-offset:3px} #existingFields{display:grid;gap:10px} @media(max-width:600px){.term-fields{gap:8px} .seg{flex-wrap:wrap} input,select{font-size:16px}} </style>
 </head>
 <body>
   <div class="wrap">
@@ -100,7 +101,7 @@
         <h1>Hypotekárna kalkulačka</h1>
         <p class="sub">Zistite výšku splátky, cenu hypotéky a možnosti skoršieho splatenia.</p>
       </div>
-      <div class="actions"><button class="btn secondary" id="reset" type="button">Obnoviť hodnoty</button>
+      <div class="actions"><a class="btn secondary" href="#academy">Hypotekárna akadémia</a><button class="btn secondary" id="reset" type="button">Obnoviť hodnoty</button>
         <button class="btn secondary" id="shareSummary" type="button">Zdieľať</button>
         <button class="btn secondary" id="copySummary" type="button">Kopírovať zhrnutie</button>
         <button class="btn" id="exportCsv" type="button">Stiahnuť ročný prehľad (CSV)</button>
@@ -119,9 +120,9 @@
     </div>
 
     <div class="card grid" id="controls">
-      <h2>Základné parametre hypotéky</h2><label>Režim <select id="loanMode"><option value="new">Nová hypotéka</option><option value="existing">Existujúca hypotéka</option></select></label><div id="existingFields" hidden><label>Zostávajúce mesiace navyše (0–11) <input id="remainingExtra" type="number" min="0" max="11" value="0"></label><p class="note">Zadajte aktuálny zostatok a zostávajúcu splatnosť. Voliteľne zadajte skutočnú bankovú splátku do refixácie.</p><label><input type="checkbox" id="manualEnabled"> Použiť skutočnú bankovú splátku do refixácie</label><label>Banková splátka bez poistenia (€) <input id="manualPmt" type="number" min="1" max="300000" step="0.01" value="600"></label><p class="note" id="manualNote"></p></div><div class="section-grid" id="basic"></div>
-      <details id="extra"><summary>Mimoriadne splátky</summary><div class="section-grid" id="extras"></div><p class="note">Jednorazová splátka sa započíta na začiatku úveru.</p></details>
-      <details id="refix"><summary>Refixácia úroku</summary><p><label><input type="checkbox" id="refixEnabled"> Zohľadniť zmenu úroku po fixácii</label></p><div class="section-grid" id="refixFields" hidden></div><p id="fixDate" class="note"></p></details>
+      <h2>Základné parametre hypotéky</h2><div class="seg" id="modeButtons"><button type="button" data-loan="new" class="active">Nová hypotéka</button><button type="button" data-loan="existing">Existujúca hypotéka</button></div><select id="loanMode" hidden><option value="new">Nová hypotéka</option><option value="existing">Existujúca hypotéka</option></select><div id="existingFields" hidden><label><input type="checkbox" id="manualEnabled"> Použiť skutočnú bankovú splátku</label><label id="manualWrap" hidden>Banková splátka bez poistenia (€) <input id="manualPmt" type="number" min="1" max="300000" step="0.01" value="600"></label><p class="note" id="manualNote"></p></div><div class="section-grid" id="basic"></div>
+      <details id="extra"><summary>Mimoriadne splátky</summary><div class="section-grid" id="extras"></div><div class="term-fields"><label>Jednorazová splátka v mesiaci (0 = dnes)<input id="extraMonth" type="number" min="0" max="480" value="0"></label><label>Alternatívne dátum<input id="extraDate" type="date"></label><label>Po mimoriadnej splátke<select id="extraPolicy"><option value="shorten">Skrátiť splatnosť</option><option value="reduce">Znížiť splátku</option></select></label></div></details>
+      <details id="refix"><summary>Refixácia úroku</summary><p><label><input type="checkbox" id="refixEnabled"> Zohľadniť zmenu úroku po fixácii</label></p><div class="section-grid" id="refixFields" hidden></div><label id="fixDateWrap" hidden>Alternatívne dátum konca fixácie <input id="fixInputDate" type="date"></label><p id="fixDate" class="note"></p></details>
       <div class="freq-wrap">
         <span class="freq-lbl">Frekvencia mimoriadnej splátky (započítaná na pozadí)</span>
         <div class="seg" id="freqBtns" role="group" aria-label="Frekvencia mimoriadnej splátky">
@@ -178,7 +179,7 @@
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
-    <section class="card" id="refixScenarios"><h2>Scenáre po refixácii</h2><p class="sub">Porovnanie budúcich splátok pri rovnakom zostatku a zostávajúcej splatnosti, bez mimoriadnych splátok.</p><div id="scenarioResults" aria-live="polite"></div></section><section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><section class="card" id="schedule"><h2>Splátkový kalendár</h2><p class="sub">Prehľad od začiatku simulácie. Jednorazová mimoriadna splátka je uvedená samostatne v období 0.</p><div class="section-grid"><label>Obdobie <select id="schedulePeriod"><option value="year">Ročne</option><option value="month">Mesačne</option></select></label><label>Scenár <select id="scheduleMode"><option value="bonus">S mimoriadnymi splátkami</option><option value="base">Bez mimoriadnych splátok</option></select></label></div><button class="btn" id="scheduleExport" type="button">Stiahnuť zobrazený kalendár (CSV)</button><div style="overflow:auto;max-height:520px;margin-top:12px"><table style="width:100%;border-collapse:collapse;white-space:nowrap;text-align:right"><thead id="scheduleHead"></thead><tbody id="scheduleBody"></tbody></table></div></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.4 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
+    <section class="card" id="refixScenarios"><h2>Scenáre po refixácii</h2><p class="sub">Porovnanie budúcich splátok pri rovnakom zostatku a zostávajúcej splatnosti, bez mimoriadnych splátok.</p><div id="scenarioResults" aria-live="polite"></div></section><section class="card" id="compare"><h2>Porovnanie dvoch hypotekárnych ponúk</h2><p class="sub">Rovnaká výška úveru a splatnosť ako v hlavnej kalkulačke. Konštantný úrok, bez mimoriadnych splátok.</p><div class="section-grid" id="offers"></div><div id="offerResults" aria-live="polite"></div></section><section class="card" id="schedule"><h2>Splátkový kalendár</h2><p class="sub">Prehľad od začiatku simulácie. Jednorazová mimoriadna splátka dnes je uvedená v období 0, budúca v príslušnom mesiaci.</p><div class="section-grid"><label>Obdobie <select id="schedulePeriod"><option value="year">Ročne</option><option value="month">Mesačne</option></select></label><label>Scenár <select id="scheduleMode"><option value="bonus">S mimoriadnymi splátkami</option><option value="base">Bez mimoriadnych splátok</option></select></label></div><button class="btn" id="scheduleExport" type="button">Stiahnuť zobrazený kalendár (CSV)</button><div style="overflow:auto;max-height:520px;margin-top:12px"><table style="width:100%;border-collapse:collapse;white-space:nowrap;text-align:right"><thead id="scheduleHead"></thead><tbody id="scheduleBody"></tbody></table></div></section><section class="card" id="academy"><h2>Hypotekárna akadémia</h2><p class="sub">Zrozumiteľné vysvetlenia pojmov a praktické príklady.</p><div class="section-grid"><label>Vyhľadať pojem <input id="academySearch" type="search" placeholder="Napr. refixácia"></label><label>Kategória <select id="academyCategory"><option value="">Všetky kategórie</option><option>Základy</option><option>Úrok a fixácia</option><option>Splácanie</option><option>Náklady</option><option>Schvaľovanie</option></select></label></div><p id="academyCount" class="sub" aria-live="polite"></p><details class="academy-term" data-category="Základy"><summary>Anuitná splátka</summary><p>Pravidelná banková splátka pozostáva z istiny a úroku. Pri nezmenenej sadzbe a splatnosti je spravidla rovnaká.</p></details><details class="academy-term" data-category="Základy"><summary>Istina</summary><p>Nesplatená časť požičaných peňazí. Splácaním istiny sa znižuje dlh.</p></details><details class="academy-term" data-category="Základy"><summary>Úrok</summary><p>Cena za požičanie peňazí. Pri anuitnom úvere sa úrok počíta zo zostávajúcej istiny.</p></details><details class="academy-term" data-category="Úrok a fixácia"><summary>Fixácia</summary><p>Obdobie, počas ktorého je dohodnutá úroková sadzba nemenná.</p></details><details class="academy-term" data-category="Úrok a fixácia"><summary>Refixácia</summary><p>Po skončení fixácie banka stanoví sadzbu na ďalšie obdobie. Nová splátka závisí od zostatku, sadzby a zostávajúcej splatnosti.</p></details><details class="academy-term" data-category="Úrok a fixácia"><summary>Refinancovanie</summary><p>Nahradenie existujúceho úveru novým. Pri porovnaní treba zohľadniť aj poplatky a zostávajúcu splatnosť.</p></details><details class="academy-term" data-category="Splácanie"><summary>Mimoriadna splátka</summary><p>Platba nad rámec bežnej splátky znižuje istinu. Podmienky a prípadné poplatky závisia od zmluvy a platných pravidiel.</p></details><details class="academy-term" data-category="Náklady"><summary>RPMN</summary><p>Ročná percentuálna miera nákladov zahŕňa úrok a relevantné náklady úveru podľa zákonnej metodiky. Nie je totožná s úrokovou sadzbou.</p></details><details class="academy-term" data-category="Schvaľovanie"><summary>LTV</summary><p>Pomer výšky úveru k hodnote zabezpečenia. Napríklad 120 000 € pri hodnote 150 000 € znamená LTV 80 %.</p></details><details class="academy-term" data-category="Schvaľovanie"><summary>DTI</summary><p>Pomer celkového dlhu k ročnému čistému príjmu. Pri posudzovaní sa uplatňujú pravidlá a výnimky NBS.</p></details><details class="academy-term" data-category="Schvaľovanie"><summary>DSTI</summary><p>Pomer splátok dlhov k disponibilnému príjmu po odpočítaní životného minima podľa metodiky NBS; zohľadňuje sa aj úrokový stres, ak je relevantný.</p></details><details class="academy-term" data-category="Splácanie"><summary>Bod zlomu</summary><p>Moment, keď časť pravidelnej splátky určená na istinu prevýši úrok. Nie je to okamih splatenia polovice úveru.</p></details><details class="academy-term" data-category="Splácanie"><summary>Dĺžka splatnosti</summary><p>Dlhšia splatnosť pri rovnakej kladnej sadzbe zvyčajne znižuje mesačnú splátku, ale zvyšuje celkové úroky.</p></details><h3>Ako splatnosť ovplyvňuje cenu hypotéky?</h3><p class="sub">Model: 150 000 €, úrok 3,7 % bez poplatkov a refixácie.</p><div id="academyExample"></div><p>Ďalšie informácie: <a href="https://nbs.sk/" target="_blank" rel="noopener">Národná banka Slovenska</a>. Akadémia je vzdelávacia, nie posúdenie nároku na úver.</p></section><footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v3.0 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
   </div>
 
   <script>
@@ -247,7 +248,7 @@
       num.addEventListener("change",()=>{update(num.value===""?state[c.key]:Math.round(Number(num.value)/step)*step);num.value=state[c.key];});
     });
     syncRefix();
-    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});document.getElementById("loanMode").value="new";document.getElementById("remainingExtra").value=0;document.getElementById("manualEnabled").checked=false;document.getElementById("manualPmt").value=600;state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
+    document.getElementById("reset").addEventListener("click",()=>{cfg.forEach(c=>{state[c.key]=c.val;document.getElementById("v_"+c.key).value=c.val;document.getElementById("r_"+c.key).value=c.val;});document.getElementById("loanMode").value="new";document.getElementById("remainingExtra").value=0;document.getElementById("termYears").value=30;document.getElementById("termMethod").value="duration";document.getElementById("termDate").value="";document.getElementById("fixInputDate").value="";document.getElementById("extraDate").value="";document.getElementById("extraMonth").value=0;document.getElementById("extraPolicy").value="shorten";document.getElementById("manualEnabled").checked=false;document.getElementById("manualPmt").value=600;state.refixEnabled=false;syncRefix();document.getElementById("extra").open=false;document.getElementById("refix").open=false;document.querySelector('#freqBtns button[data-freq="1"]').click();document.querySelector('#splitModeBtns button[data-mode="bonus"]').click();render();});
 
     document.querySelectorAll("#freqBtns button").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -267,15 +268,28 @@
       });
     });
 
-    function totalTerm(){return Math.max(1,Math.min(480,state.years*12+(document.getElementById('loanMode').value==='existing'?Math.max(0,Math.min(11,Math.floor(Number(document.getElementById('remainingExtra').value)||0))):0)));}
-    function syncTerm(){const existing=document.getElementById('loanMode').value==='existing';document.getElementById('existingFields').hidden=!existing;document.querySelector('label[for="v_initial"]').textContent=existing?'Aktuálny zostatok istiny (€)':'Výška úveru (€)';document.querySelector('label[for="v_years"]').textContent=existing?'Zostávajúca splatnosť (celé roky)':'Doba splácania (roky)';const max=Math.max(1,Math.min(180,totalTerm()-1));state.fixMonths=Math.min(max,state.fixMonths);for(const id of ['v_fixMonths','r_fixMonths']){const el=document.getElementById(id);el.max=max;el.value=state.fixMonths;}const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+state.fixMonths);document.getElementById('fixDate').textContent=state.refixEnabled&&totalTerm()>1?'Predpokladaná refixácia: '+d.toLocaleDateString('sk-SK',{month:'long',year:'numeric'})+' (po '+state.fixMonths+' splátkach)':'';}
-    document.getElementById('loanMode').addEventListener('change',render);document.getElementById('remainingExtra').addEventListener('input',render);
+    const el=id=>document.getElementById(id);
+    const existing=()=>el('loanMode').value==='existing';
+    const clamp=(v,min,max)=>Math.max(min,Math.min(max,Math.floor(Number(v)||0)));
+    function monthsFromDate(v){if(!v)return null;const d=new Date(v+'T12:00:00'),now=new Date();if(!Number.isFinite(d.getTime()))return null;return (d.getFullYear()-now.getFullYear())*12+d.getMonth()-now.getMonth();}
+    function monthLabel(m){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+m);return d.toLocaleDateString('sk-SK',{month:'long',year:'numeric'});}
+    const termBox=document.createElement('div');termBox.id='existingTerm';termBox.innerHTML=`<label>Zostávajúca splatnosť <select id="termMethod"><option value="duration">Roky a mesiace</option><option value="date">Dátum splatnosti</option></select></label><div class="term-fields" id="termDuration"><label>Roky<input id="termYears" type="number" min="0" max="40" value="30"></label><label>Mesiace<input id="remainingExtra" type="number" min="0" max="11" value="0"></label></div><label id="termDateWrap" hidden>Dátum konečnej splatnosti<input id="termDate" type="date"></label><p class="note" id="termReadout"></p>`;el('basic').append(termBox);
+    function totalTerm(){if(!existing())return clamp(state.years*12,12,480);const d=el('termMethod').value==='date'?monthsFromDate(el('termDate').value):null;return clamp(d??(clamp(el('termYears').value,0,40)*12+clamp(el('remainingExtra').value,0,11)),1,480);}
+    function syncTerm(){const ex=existing(),n=totalTerm();el('existingFields').hidden=!ex;el('existingTerm').hidden=!ex;el('v_years').closest('.ctrl').hidden=ex;el('manualWrap').hidden=!el('manualEnabled').checked;el('termDuration').hidden=el('termMethod').value==='date';el('termDateWrap').hidden=el('termMethod').value!=='date';el('termReadout').textContent=Math.floor(n/12)+' r. '+n%12+' mes. ('+n+' mesiacov) · '+monthLabel(n);document.querySelector('label[for="v_initial"]').textContent=ex?'Aktuálny zostatok istiny (€)':'Výška úveru (€)';for(const btn of el('modeButtons').querySelectorAll('button')){btn.classList.toggle('active',btn.dataset.loan===el('loanMode').value);btn.setAttribute('aria-pressed',String(btn.dataset.loan===el('loanMode').value));}const max=Math.max(1,Math.min(180,n-1));state.fixMonths=clamp(state.fixMonths,1,max);for(const id of ['v_fixMonths','r_fixMonths']){el(id).max=max;el(id).value=state.fixMonths;}el('fixDateWrap').hidden=!state.refixEnabled;el('fixDate').textContent=state.refixEnabled&&n>1?'Predpokladaná refixácia: '+monthLabel(state.fixMonths)+' (po '+state.fixMonths+' splátkach)':'';el('extraMonth').max=n;}
+    for(const btn of el('modeButtons').querySelectorAll('button'))btn.addEventListener('click',()=>{if(!existing()&&btn.dataset.loan==='existing')el('termYears').value=state.years;el('loanMode').value=btn.dataset.loan;render();});
+    for(const id of ['termYears','remainingExtra','termMethod','termDate','extraMonth','extraPolicy'])el(id).addEventListener('change',render);
+    el('fixInputDate').addEventListener('change',()=>{const m=monthsFromDate(el('fixInputDate').value);if(m!==null)state.fixMonths=clamp(m,1,Math.min(180,totalTerm()-1));render();});
+    el('extraDate').addEventListener('change',()=>{const m=monthsFromDate(el('extraDate').value);if(m!==null)el('extraMonth').value=clamp(m,0,totalTerm());render();});
+    el('extraMonth').addEventListener('change',()=>el('extraDate').value='');
+    for(const id of ['v_fixMonths','r_fixMonths'])el(id).addEventListener('input',()=>el('fixInputDate').value='');
     function simulate(withBonus) {
       const totalMonths = totalTerm();
       const fixMonths = state.refixEnabled ? Math.min(totalMonths, state.fixMonths) : totalMonths;
       const basePmtInitial = manualPayment() ?? calcAnnuity(state.initial, state.rate1, totalMonths);
 
-      const oneTimeApplied = withBonus ? Math.min(state.initial, state.oneTime) : 0;
+      const extraMonth=clamp(el("extraMonth").value,0,totalMonths);
+      const reduce=withBonus&&el("extraPolicy").value==="reduce";
+      const oneTimeApplied = withBonus && extraMonth===0 ? Math.min(state.initial, state.oneTime) : 0;
       let bal = Math.max(0, state.initial - oneTimeApplied);
 
       let interest = 0;
@@ -285,7 +299,7 @@
       const monthly = [];
 
       let r = state.rate1 / 100 / 12;
-      let basePmt = basePmtInitial;
+      let basePmt = reduce&&oneTimeApplied>0?calcAnnuity(bal,state.rate1,totalMonths):basePmtInitial;
       let refixBasePmt = basePmtInitial;
       let balanceAtFix = null;
 
@@ -301,7 +315,7 @@
         if (m === fixMonths + 1) {
           balanceAtFix = bal;
           r = state.rate2 / 100 / 12;
-          if (state.rate2 !== state.rate1 || manualPayment() !== null) {
+          if (state.rate2 !== state.rate1 || manualPayment() !== null || reduce) {
             const remMonths = totalMonths - fixMonths;
             refixBasePmt = calcAnnuity(bal, state.rate2, remMonths);
             basePmt = refixBasePmt;
@@ -311,7 +325,7 @@
         }
 
         const isBonusMonth = withBonus && (m % state.bonusFreq === 0);
-        const bonusPmt = isBonusMonth ? state.bonus : 0;
+        const bonusPmt = (isBonusMonth ? state.bonus : 0)+(withBonus&&extraMonth===m?state.oneTime:0);
         const pmt = basePmt + bonusPmt;
 
         const prevBal = bal;
@@ -335,6 +349,7 @@
         }
 
         monthly.push({month:m, bank:bankPay, extra:pay-bankPay, principal:prevBal-bal, interest:intr, balance:bal, oneTime:0});
+        if(reduce&&pay>bankPay&&m<totalMonths)basePmt=calcAnnuity(bal,r*1200,totalMonths-m);
         interest += intr;
         cumInterest += intr;
         yearInterest += intr;
@@ -664,8 +679,8 @@
       `;
 
       const payoffLabel = bonus.payoffMonth !== null
-        ? `doplatenie s mimoriadnymi splátkami cca ${(bonus.payoffMonth / 12).toFixed(1).replace(".", ",")} r.`
-        : `doplatenie po ${totalTerm()} mes.`;
+        ? `doplatenie s mimoriadnymi splátkami: ${monthLabel(bonus.payoffMonth)}`
+        : `Po ${totalTerm()} mesiacoch zostáva dlh ${fmt(bonus.bal)}`;
       balanceSubEl.textContent = `Porovnanie s mimoriadnymi splátkami (${freqLabels[state.bonusFreq]}) · ${payoffLabel}.`;
 
       const basePoints = base.series.map((val, idx) => ({ year: idx, val }));
@@ -794,11 +809,11 @@
     document.getElementById('offers').addEventListener('input',compareOffers);
     function manualPayment(){
       const p=Number(document.getElementById('manualPmt').value);
-      return document.getElementById('loanMode').value==='existing' && state.refixEnabled && state.fixMonths<totalTerm() && document.getElementById('manualEnabled').checked && Number.isFinite(p) && p>=1 && p<=300000 ? p:null;
+      return document.getElementById('loanMode').value==='existing' && document.getElementById('manualEnabled').checked && Number.isFinite(p) && p>=1 && p<=300000 ? p:null;
     }
     function renderScenarios(base){
       const note=document.getElementById('manualNote');
-      note.textContent=manualPayment()!==null ? (manualPayment()<=state.initial*state.rate1/1200?'Pozor: splátka nepokrýva počiatočný úrok; istina môže rásť.':'Manuálna splátka platí do refixácie, potom sa prepočíta.') : 'Manuálna splátka je dostupná pri existujúcej hypotéke so zapnutou refixáciou a platnou sumou.';
+      note.textContent=manualPayment()!==null ? (manualPayment()<=state.initial*state.rate1/1200?'Pozor: splátka nepokrýva počiatočný úrok; istina môže rásť.':'Manuálna splátka platí do refixácie alebo do konca simulácie.') : 'Manuálna splátka je voliteľná; inak sa vypočíta automaticky.';
       const el=document.getElementById('scenarioResults');
       if(base.balanceAtFix===null){el.textContent='Zapnite refixáciu v základných nastaveniach.';return;}
       const rem=totalTerm()-state.fixMonths;
@@ -837,5 +852,5 @@
     window.addEventListener("resize", render);
     render();
   </script>
-</body>
+<script>(()=>{const q=document.getElementById('academySearch'),c=document.getElementById('academyCategory'),terms=[...document.querySelectorAll('.academy-term')];const norm=s=>s.toLocaleLowerCase('sk').normalize('NFD').replace(/[\u0300-\u036f]/g,'');function filter(){let n=0;for(const t of terms){t.hidden=!(norm(t.textContent).includes(norm(q.value))&&(!c.value||t.dataset.category===c.value));if(!t.hidden)n++;}document.getElementById('academyCount').textContent=n+' z '+terms.length+' pojmov';}q.addEventListener('input',filter);c.addEventListener('change',filter);filter();const fmt=v=>v.toLocaleString('sk-SK',{style:'currency',currency:'EUR'});const rows=[15,20,30,40].map(y=>{const r=.037/12,p=150000*r/(1-(1+r)**(-12*y));return `<tr><td>${y} rokov</td><td>${fmt(p)}</td><td>${fmt(p*12*y-150000)}</td></tr>`;});document.getElementById('academyExample').innerHTML='<div style="overflow:auto"><table style="width:100%;text-align:left"><thead><tr><th>Splatnosť</th><th>Mesačná splátka</th><th>Celkové úroky</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';})();</script></body>
 </html>
