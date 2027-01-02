@@ -89,6 +89,8 @@
     .vline-refix { width: 14px; height: 2px; border-top: 2px dotted #94a3b8; display: inline-block; margin-right: 6px; vertical-align: middle; }
   
     #controls {display:grid;grid-template-columns:1fr;gap:14px} .section-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px} details{border:1px solid #475569;border-radius:12px;padding:14px} summary{cursor:pointer;font-weight:700;color:var(--accent)} details .section-grid{margin-top:16px} .ctrl input[type=number]{width:100%;background:var(--bg);color:var(--text);border:1px solid #64748b;border-radius:8px;padding:10px;font-size:1rem;margin:4px 0 8px} .ctrl label{font-size:.95rem} .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .kpi .val{font-size:1.45rem} a{color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:3px} .note{font-size:.85rem;color:var(--muted)} @media(max-width:700px){body{padding:10px}.card{padding:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pmt-banner{padding:12px}.actions .btn{flex:1}.kpi .val{font-size:1.15rem}} @media(max-width:350px){.kpis{grid-template-columns:1fr}}
+  
+    .visual-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.visual-grid>div{min-width:0}.bar-track{display:flex;height:24px;background:var(--bg);border-radius:7px;overflow:hidden;margin:8px 0}.bar-track span{display:block;height:100%}.visual-row{margin:14px 0}.visual-label{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.timeline{position:relative;height:12px;background:#475569;border-radius:8px;margin:18px 0}.timeline span{display:block;height:100%;background:var(--good);border-radius:8px}.chart-readout{padding:10px;background:var(--bg);border-radius:8px;margin-top:8px;min-height:44px;font-size:.9rem}.year-control{display:flex;align-items:center;gap:10px;margin-top:10px}.year-control input{flex:1;min-width:0}.visual-grid h2{margin-bottom:10px}@media(max-width:700px){.visual-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -133,6 +135,11 @@
     </div>
 
     <div class="card kpis" id="kpis"></div>
+    <section class="card visual-grid" aria-label="Porovnanie nákladov a splatnosti">
+      <div><h2>Koľko celkovo zaplatíte?</h2><div id="costVisual"></div><div class="legend"><span><i class="dot" style="background:#38bdf8"></i>Istina</span><span><i class="dot" style="background:#f59e0b"></i>Úroky</span></div></div>
+      <div><h2>Kedy budete bez hypotéky?</h2><div id="timeVisual"></div><p class="note">Dĺžka pruhu zodpovedá dobe splácania.</p></div>
+    </section>
+    <section class="card"><h2>Citlivosť na zmenu úroku</h2><p class="sub">Počiatočná mesačná splátka pri rovnakej výške úveru a splatnosti, bez mimoriadnych splátok a refixácie.</p><div id="rateVisual"></div></section>
 
     <div class="card">
       <div class="chart-hdr">
@@ -141,7 +148,7 @@
           <p class="sub" id="balanceSub">Porovnanie vývoja zostatku s mimoriadnymi splátkami a bez bonusov.</p>
         </div>
       </div>
-      <canvas id="chart" width="900" height="340"></canvas>
+      <canvas id="chart" width="900" height="340"></canvas><div class="year-control"><label for="chartYear">Rok</label><input id="chartYear" type="range" min="0" max="30" value="0" step="1"><output id="chartYearLabel"></output></div><div class="chart-readout" id="chartReadout" aria-live="polite"></div>
       <div class="legend">
         <span><i class="dot" style="background:#f59e0b"></i>Zostatok bez mimoriadnych splátok</span>
         <span><i class="dot" style="background:#38bdf8"></i>Zostatok s mimoriadnymi splátkami</span>
@@ -163,7 +170,7 @@
           <span class="badge" id="crossoverBadge">Bod zlomu: —</span>
         </div>
       </div>
-      <canvas id="splitChart" width="900" height="340"></canvas>
+      <canvas id="splitChart" width="900" height="340"></canvas><div class="year-control"><label for="splitChartYear">Rok</label><input id="splitChartYear" type="range" min="0" max="30" value="0" step="1"><output id="splitChartYearLabel"></output></div><div class="chart-readout" id="splitChartReadout" aria-live="polite"></div>
       <div class="legend">
         <span><i class="dot" style="background:#22c55e"></i>Istina zo štandardnej splátky</span>
         <span><i class="dot" style="background:#f59e0b"></i>Úrok banke</span>
@@ -171,7 +178,7 @@
         <span><i class="vline-refix"></i>Refixácia</span>
       </div>
     </div>
-    <footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.0 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
+    <footer class="card note">Modelový výpočet bez bankových poplatkov a poistenia. · Branislav Duleba · v2.1 · <a href="https://branislavduleba.github.io/Investicna-kalkulacka/">Investičná kalkulačka</a></footer>
   </div>
 
   <script>
@@ -626,6 +633,7 @@
       const base = simulate(false);
       const bonus = simulate(true);
       lastSim = { base, bonus };
+      updateVisuals(base, bonus);
       const saved = Math.max(0, base.interest - bonus.interest);
 
       pmtMainEl.textContent = fmt(base.basePmtInitial);
@@ -696,6 +704,33 @@
           { points: principalPoints, color: "#22c55e" }
         ]
       });
+    }
+
+
+    const money2 = v => v.toLocaleString('sk-SK',{style:'currency',currency:'EUR'});
+    function updateVisuals(base, bonus){
+      const totalMax=Math.max(1,state.initial+base.interest,state.initial+bonus.interest);
+      document.getElementById('costVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${fmt(state.initial+s.interest)}</strong></div><div class="bar-track"><span style="width:${100*state.initial/totalMax}%;background:#38bdf8"></span><span style="width:${100*s.interest/totalMax}%;background:#f59e0b"></span></div><span class="note">Úroky: ${fmt(s.interest)}</span></div>`).join('');
+      const months=s=>s.payoffMonth??state.years*12, duration=m=>`${Math.floor(m/12)} r. ${m%12} mes.`;
+      document.getElementById('timeVisual').innerHTML=[["Bez mimoriadnych splátok",base],["S mimoriadnymi splátkami",bonus]].map(([label,s])=>`<div class="visual-row"><div class="visual-label"><span>${label}</span><strong>${duration(months(s))}</strong></div><div class="timeline"><span style="width:${100*months(s)/(state.years*12)}%"></span></div></div>`).join('');
+      const rates=[...new Set([0, ...[-2,-1,0,1,2].map(d=>Math.round(Math.max(0,Math.min(10,state.rate1+d))*100)/100)])].sort((a,b)=>a-b);
+      const max=Math.max(1,...rates.map(r=>calcAnnuity(state.initial,r,state.years*12)));
+      document.getElementById('rateVisual').innerHTML=rates.map(r=>{const pay=calcAnnuity(state.initial,r,state.years*12);return `<div class="visual-row"><div class="visual-label"><span>${r.toLocaleString('sk-SK')} % ${r===state.rate1?'(aktuálny úrok)':''}</span><strong>${money2(pay)}</strong></div><div class="bar-track"><span style="width:${100*pay/max}%;background:${r===state.rate1?'#38bdf8':r>state.rate1?'#f59e0b':'#22c55e'}"></span></div></div>`}).join('');
+      refreshReadouts();
+    }
+    function refreshReadouts(){
+      if(!lastSim)return;
+      for(const id of ['chart','splitChart']){
+        const el=document.getElementById(id+'Year'), split=id==='splitChart', s=state.splitMode==='bonus'?lastSim.bonus:lastSim.base;
+        el.min=split?1:0;el.max=split?Math.max(1,s.activeYears):state.years;
+        const y=Number(el.value);document.getElementById(id+'YearLabel').textContent=y;
+        const row=s.yearly[y-1];
+        document.getElementById(id+'Readout').textContent=split?`Rok ${y}: istina zo štandardnej splátky ${money2(row?.bankPrincipalPaid??0)} · úroky ${money2(row?.interestPaid??0)}`:`Rok ${y}: bez mimoriadnych splátok ${money2(lastSim.base.series[y]??0)} · s mimoriadnymi splátkami ${money2(lastSim.bonus.series[y]??0)}`;
+      }
+    }
+    for(const id of ['chart','splitChart']){
+      const el=document.getElementById(id+'Year');el.addEventListener('input',refreshReadouts);
+      document.getElementById(id).addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;const rect=e.currentTarget.getBoundingClientRect();const fraction=Math.max(0,Math.min(1,(e.clientX-rect.left-68)/Math.max(10,rect.width-86)));el.value=Math.round(Number(el.min)+fraction*(Number(el.max)-Number(el.min)));refreshReadouts();});
     }
 
     const shareBtn = document.getElementById("shareSummary");
